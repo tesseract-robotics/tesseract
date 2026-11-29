@@ -519,10 +519,10 @@ TEST(TesseractKinematicsUnit, UtilscalcManipulabilityVolumeUnit)  // NOLINT
   // Near-singular but full rank: the product of the singular values
   Eigen::VectorXd sigma(6);
   sigma << 3, 2, 1, 0.5, 0.2, 1e-6;
-  EXPECT_NEAR(tesseract::kinematics::calcManipulabilityVolume(q1 * sigma.asDiagonal() * square) / sigma.prod(), 1.0,
-              1e-6);
-  EXPECT_NEAR(tesseract::kinematics::calcManipulabilityVolume(q1 * sigma.asDiagonal() * redundant) / sigma.prod(), 1.0,
-              1e-6);
+  EXPECT_NEAR(
+      tesseract::kinematics::calcManipulabilityVolume(q1 * sigma.asDiagonal() * square) / sigma.prod(), 1.0, 1e-6);
+  EXPECT_NEAR(
+      tesseract::kinematics::calcManipulabilityVolume(q1 * sigma.asDiagonal() * redundant) / sigma.prod(), 1.0, 1e-6);
 
   // Fewer columns than rows: never full row rank
   EXPECT_EQ(tesseract::kinematics::calcManipulabilityVolume(q1.leftCols(5)), 0);
