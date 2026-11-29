@@ -20,6 +20,9 @@
  * limitations under the License.
  */
 
+#include <exception>
+#include <stdexcept>
+
 #include <tesseract/geometry/impl/mesh.h>
 #include <tesseract/geometry/impl/mesh_material.h>
 #include <tesseract/common/resource_locator.h>

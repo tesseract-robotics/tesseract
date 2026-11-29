@@ -1,5 +1,7 @@
 #include <tesseract/common/macros.h>
 TESSERACT_COMMON_IGNORE_WARNINGS_PUSH
+#include <exception>
+#include <stdexcept>
 // #include <assimp/Exporter.hpp>
 TESSERACT_COMMON_IGNORE_WARNINGS_POP
 
