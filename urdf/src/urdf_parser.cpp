@@ -24,13 +24,16 @@
 
 #include <tesseract/common/macros.h>
 TESSERACT_COMMON_IGNORE_WARNINGS_PUSH
+#include <cmath>
 #include <fstream>
+#include <limits>
 #include <stdexcept>
 
 #include <boost/filesystem.hpp>
 #include <string_view>
 #include <tesseract/common/utils.h>
 #include <tinyxml2.h>
+#include <Eigen/Geometry>
 TESSERACT_COMMON_IGNORE_WARNINGS_POP
 
 #include <tesseract/scene_graph/graph.h>
@@ -48,6 +51,155 @@ static constexpr std::string_view ROBOT_ELEMENT_NAME = "robot";
 
 namespace tesseract::urdf
 {
+namespace
+{
+void addLink(tesseract::scene_graph::SceneGraph& sg,
+             const std::string& robot_name,
+             const tesseract::scene_graph::Link& l)
+{
+  if (sg.getLink(l.getId()) != nullptr)
+    std::throw_with_nested(std::runtime_error("URDF: Error link name '" + l.getName() + "' is not unique for robot '" +
+                                              robot_name + "'!"));
+
+  if (!sg.addLink(l))
+    std::throw_with_nested(std::runtime_error("URDF: Error adding link '" + l.getName() +
+                                              "' to scene graph for robot '" + robot_name + "'!"));
+}
+
+void addJoint(tesseract::scene_graph::SceneGraph& sg,
+              const std::string& robot_name,
+              const tesseract::scene_graph::Joint& j)
+{
+  if (sg.getJoint(j.getId()) != nullptr)
+    std::throw_with_nested(std::runtime_error("URDF: Error joint name '" + j.getName() + "' is not unique for robot '" +
+                                              robot_name + "'!"));
+
+  if (!sg.addJoint(j))
+    std::throw_with_nested(std::runtime_error("URDF: Error adding joint '" + j.getName() +
+                                              "' to scene graph for robot '" + robot_name + "'!"));
+}
+
+std::shared_ptr<tesseract::scene_graph::JointLimits> makePlanarLimits(const tesseract::scene_graph::JointLimits* source,
+                                                                      double lower,
+                                                                      double upper)
+{
+  auto limits = std::make_shared<tesseract::scene_graph::JointLimits>();
+  limits->lower = lower;
+  limits->upper = upper;
+  if (source != nullptr)
+  {
+    limits->effort = source->effort;
+    limits->velocity = source->velocity;
+    limits->acceleration = source->acceleration;
+    limits->jerk = source->jerk;
+  }
+  else
+  {
+    limits->effort = std::numeric_limits<double>::max();
+    limits->velocity = std::numeric_limits<double>::max();
+    limits->acceleration = std::numeric_limits<double>::max();
+    limits->jerk = std::numeric_limits<double>::max();
+  }
+  return limits;
+}
+}  // namespace
+
+SplitJointResult splitJoint(const std::shared_ptr<tesseract::scene_graph::Joint>& joint)
+{
+  using tesseract::scene_graph::Joint;
+  using tesseract::scene_graph::JointType;
+  using tesseract::scene_graph::Link;
+
+  if (joint == nullptr)
+    std::throw_with_nested(std::runtime_error("URDF: splitJoint received a null joint!"));
+
+  if (joint->type != JointType::PLANAR)
+    return { {}, { joint } };
+
+  if (joint->mimic != nullptr)
+    std::throw_with_nested(
+        std::runtime_error("URDF: Planar joint '" + joint->getName() + "' can not be a mimic joint!"));
+
+  // The planar joint axis is the plane normal. Build an orthonormal in-plane basis (u, v) with u x v = n,
+  // reducing to the parent joint frame's x and y axes for the common case n = (0, 0, 1).
+  const double axis_norm = joint->axis.norm();
+  if (!(axis_norm > 1e-12))
+    std::throw_with_nested(
+        std::runtime_error("URDF: Planar joint '" + joint->getName() + "' has a zero length axis (plane normal)!"));
+
+  constexpr auto PI = static_cast<double>(EIGEN_PI);
+  const Eigen::Vector3d n = joint->axis / axis_norm;
+  const Eigen::Matrix3d r = Eigen::Quaterniond::FromTwoVectors(Eigen::Vector3d::UnitZ(), n).toRotationMatrix();
+  const Eigen::Vector3d u = r.col(0);
+  const Eigen::Vector3d v = r.col(1);
+
+  const std::string& base_name = joint->getName();
+  const std::string suffix(PLANAR_JOINT_SUFFIX);
+  const std::string x_name = base_name + "_x_" + suffix;
+  const std::string y_name = base_name + "_y_" + suffix;
+  const std::string yaw_name = base_name + "_yaw_" + suffix;
+  const std::string x_link_name = x_name + "_link";
+  const std::string y_link_name = y_name + "_link";
+
+  // Position limits: an optional <limit> on the planar joint bounds the in-plane translation; otherwise the
+  // translation is unbounded. Yaw is continuous and spans one revolution.
+  const tesseract::scene_graph::JointLimits* source_limits = joint->limits.get();
+  const double lin_lower = (source_limits != nullptr) ? source_limits->lower : std::numeric_limits<double>::lowest();
+  const double lin_upper = (source_limits != nullptr) ? source_limits->upper : std::numeric_limits<double>::max();
+
+  const auto make_joint = [&](const std::string& name,
+                              JointType type,
+                              const Eigen::Vector3d& axis,
+                              const tesseract::common::LinkId& parent,
+                              const tesseract::common::LinkId& child,
+                              const Eigen::Isometry3d& origin,
+                              std::shared_ptr<tesseract::scene_graph::JointLimits> limits) {
+    auto j = std::make_shared<Joint>(tesseract::common::JointId(name));
+    j->type = type;
+    j->axis = axis;
+    j->parent_link_id = parent;
+    j->child_link_id = child;
+    j->parent_to_joint_origin_transform = origin;
+    j->limits = std::move(limits);
+    if (joint->dynamics != nullptr)
+      j->dynamics = std::make_shared<tesseract::scene_graph::JointDynamics>(*joint->dynamics);
+    if (joint->safety != nullptr)
+      j->safety = std::make_shared<tesseract::scene_graph::JointSafety>(*joint->safety);
+    if (joint->calibration != nullptr)
+      j->calibration = std::make_shared<tesseract::scene_graph::JointCalibration>(*joint->calibration);
+    return j;
+  };
+
+  const tesseract::common::LinkId x_link_id(x_link_name);
+  const tesseract::common::LinkId y_link_id(y_link_name);
+
+  // The intermediate joints have identity origins and the axes are expressed in the planar joint frame, so the
+  // child link frame of the yaw joint coincides with the original planar joint frame at zero position.
+  auto jx = make_joint(x_name,
+                       JointType::PRISMATIC,
+                       u,
+                       joint->parent_link_id,
+                       x_link_id,
+                       joint->parent_to_joint_origin_transform,
+                       makePlanarLimits(source_limits, lin_lower, lin_upper));
+  auto jy = make_joint(y_name,
+                       JointType::PRISMATIC,
+                       v,
+                       x_link_id,
+                       y_link_id,
+                       Eigen::Isometry3d::Identity(),
+                       makePlanarLimits(source_limits, lin_lower, lin_upper));
+  auto jyaw = make_joint(yaw_name,
+                         JointType::CONTINUOUS,
+                         n,
+                         y_link_id,
+                         joint->child_link_id,
+                         Eigen::Isometry3d::Identity(),
+                         makePlanarLimits(source_limits, -PI, PI));
+
+  return { { std::make_shared<Link>(x_link_id), std::make_shared<Link>(y_link_id) }, { jx, jy, jyaw } };
+}
+
 std::unique_ptr<tesseract::scene_graph::SceneGraph> parseURDFString(const std::string& urdf_xml_string,
                                                                     const tesseract::common::ResourceLocator& locator)
 {
@@ -134,15 +286,7 @@ std::unique_ptr<tesseract::scene_graph::SceneGraph> parseURDFString(const std::s
       std::throw_with_nested(std::runtime_error("URDF: Error parsing 'link' element for robot '" + robot_name + "'!"));
     }
 
-    // Check if link name is unique
-    if (sg->getLink(l->getId()) != nullptr)
-      std::throw_with_nested(std::runtime_error("URDF: Error link name '" + l->getName() +
-                                                "' is not unique for robot '" + robot_name + "'!"));
-
-    // Add link to scene graph
-    if (!sg->addLink(*l))
-      std::throw_with_nested(std::runtime_error("URDF: Error adding link '" + l->getName() +
-                                                "' to scene graph for robot '" + robot_name + "'!"));
+    addLink(*sg, robot_name, *l);
   }
 
   if (sg->getLinks().empty())
@@ -161,15 +305,23 @@ std::unique_ptr<tesseract::scene_graph::SceneGraph> parseURDFString(const std::s
       std::throw_with_nested(std::runtime_error("URDF: Error parsing 'joint' element for robot '" + robot_name + "'!"));
     }
 
-    // Check if joint name is unique
-    if (sg->getJoint(j->getId()) != nullptr)
-      std::throw_with_nested(std::runtime_error("URDF: Error joint name '" + j->getName() +
-                                                "' is not unique for robot '" + robot_name + "'!"));
+    // Joint types the state solver cannot represent directly are expanded into a chain of single-dof joints
+    SplitJointResult split;
+    try
+    {
+      split = splitJoint(j);
+    }
+    catch (...)
+    {
+      std::throw_with_nested(
+          std::runtime_error("URDF: Error splitting joint '" + j->getName() + "' for robot '" + robot_name + "'!"));
+    }
 
-    // Add joint to scene graph
-    if (!sg->addJoint(*j))
-      std::throw_with_nested(std::runtime_error("URDF: Error adding joint '" + j->getName() +
-                                                "' to scene graph for robot '" + robot_name + "'!"));
+    for (const auto& l : split.links)
+      addLink(*sg, robot_name, *l);
+
+    for (const auto& sj : split.joints)
+      addJoint(*sg, robot_name, *sj);
   }
 
   if (sg->getJoints().empty())

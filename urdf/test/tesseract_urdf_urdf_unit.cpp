@@ -1,6 +1,7 @@
 #include <tesseract/common/macros.h>
 TESSERACT_COMMON_IGNORE_WARNINGS_PUSH
 #include <gtest/gtest.h>
+#include <limits>
 #include <Eigen/Geometry>
 #include <tesseract/common/utils.h>
 TESSERACT_COMMON_IGNORE_WARNINGS_POP
@@ -274,6 +275,176 @@ TEST(TesseractURDFUnit, parse_urdf)  // NOLINT
         resource_locator.locateResource("package://tesseract/support/urdf/lbr_iiwa_14_r820.urdf")->getFilePath();
     tesseract::scene_graph::SceneGraph::Ptr sg = tesseract::urdf::parseURDFFile(path, resource_locator);
     EXPECT_TRUE(sg != nullptr);
+  }
+}
+
+TEST(TesseractURDFUnit, split_planar_joint)  // NOLINT
+{
+  using tesseract::scene_graph::Joint;
+  using tesseract::scene_graph::JointType;
+
+  {  // Default plane normal (0, 0, 1), no limits
+    auto joint = std::make_shared<Joint>(tesseract::common::JointId("base"));
+    joint->type = JointType::PLANAR;
+    joint->axis = Eigen::Vector3d::UnitZ();
+    joint->parent_link_id = tesseract::common::LinkId("world");
+    joint->child_link_id = tesseract::common::LinkId("base_link");
+    joint->parent_to_joint_origin_transform.translation() = Eigen::Vector3d(1, 2, 3);
+    joint->dynamics = std::make_shared<tesseract::scene_graph::JointDynamics>(0.5, 0.25);
+
+    auto split = tesseract::urdf::splitJoint(joint);
+    ASSERT_EQ(split.links.size(), 2);
+    ASSERT_EQ(split.joints.size(), 3);
+    EXPECT_EQ(split.links[0]->getName(), "base_x_planar_link");
+    EXPECT_EQ(split.links[1]->getName(), "base_y_planar_link");
+
+    const auto& jx = *split.joints[0];
+    const auto& jy = *split.joints[1];
+    const auto& jyaw = *split.joints[2];
+    EXPECT_EQ(jx.getName(), "base_x_planar");
+    EXPECT_EQ(jy.getName(), "base_y_planar");
+    EXPECT_EQ(jyaw.getName(), "base_yaw_planar");
+
+    EXPECT_EQ(jx.type, JointType::PRISMATIC);
+    EXPECT_EQ(jy.type, JointType::PRISMATIC);
+    EXPECT_EQ(jyaw.type, JointType::CONTINUOUS);
+    EXPECT_TRUE(jx.axis.isApprox(Eigen::Vector3d::UnitX(), 1e-12));
+    EXPECT_TRUE(jy.axis.isApprox(Eigen::Vector3d::UnitY(), 1e-12));
+    EXPECT_TRUE(jyaw.axis.isApprox(Eigen::Vector3d::UnitZ(), 1e-12));
+
+    // Chain parent -> x -> y -> yaw -> child, original origin on the first joint only
+    EXPECT_TRUE(jx.parent_link_id == "world");
+    EXPECT_TRUE(jx.child_link_id == "base_x_planar_link");
+    EXPECT_TRUE(jy.parent_link_id == "base_x_planar_link");
+    EXPECT_TRUE(jy.child_link_id == "base_y_planar_link");
+    EXPECT_TRUE(jyaw.parent_link_id == "base_y_planar_link");
+    EXPECT_TRUE(jyaw.child_link_id == "base_link");
+    EXPECT_TRUE(jx.parent_to_joint_origin_transform.isApprox(joint->parent_to_joint_origin_transform, 1e-12));
+    EXPECT_TRUE(jy.parent_to_joint_origin_transform.isApprox(Eigen::Isometry3d::Identity(), 1e-12));
+    EXPECT_TRUE(jyaw.parent_to_joint_origin_transform.isApprox(Eigen::Isometry3d::Identity(), 1e-12));
+
+    // Unbounded translation (note: lowest(), not min() which is the smallest positive double)
+    for (const auto& j : split.joints)
+    {
+      ASSERT_TRUE(j->limits != nullptr);
+      ASSERT_TRUE(j->dynamics != nullptr);
+      EXPECT_DOUBLE_EQ(j->dynamics->damping, 0.5);
+      EXPECT_TRUE(j->mimic == nullptr);
+    }
+    EXPECT_EQ(jx.limits->lower, std::numeric_limits<double>::lowest());
+    EXPECT_EQ(jx.limits->upper, std::numeric_limits<double>::max());
+    EXPECT_EQ(jy.limits->lower, std::numeric_limits<double>::lowest());
+    EXPECT_DOUBLE_EQ(jyaw.limits->lower, -static_cast<double>(EIGEN_PI));
+    EXPECT_DOUBLE_EQ(jyaw.limits->upper, static_cast<double>(EIGEN_PI));
+  }
+
+  {  // Tilted plane normal with limits: in-plane basis is orthonormal, right handed and spans the plane
+    auto joint = std::make_shared<Joint>(tesseract::common::JointId("tilted"));
+    joint->type = JointType::PLANAR;
+    joint->axis = Eigen::Vector3d(1, 1, 0);
+    joint->parent_link_id = tesseract::common::LinkId("a");
+    joint->child_link_id = tesseract::common::LinkId("b");
+    joint->limits = std::make_shared<tesseract::scene_graph::JointLimits>(-2.0, 3.0, 10.0, 1.5, 0.75, 5.0);
+
+    auto split = tesseract::urdf::splitJoint(joint);
+    ASSERT_EQ(split.joints.size(), 3);
+    const Eigen::Vector3d n = Eigen::Vector3d(1, 1, 0).normalized();
+    const Eigen::Vector3d& u = split.joints[0]->axis;
+    const Eigen::Vector3d& v = split.joints[1]->axis;
+    EXPECT_NEAR(u.norm(), 1.0, 1e-12);
+    EXPECT_NEAR(v.norm(), 1.0, 1e-12);
+    EXPECT_NEAR(u.dot(n), 0.0, 1e-12);
+    EXPECT_NEAR(v.dot(n), 0.0, 1e-12);
+    EXPECT_TRUE(u.cross(v).isApprox(n, 1e-12));
+    EXPECT_TRUE(split.joints[2]->axis.isApprox(n, 1e-12));
+
+    for (std::size_t i = 0; i < 2; ++i)
+    {
+      EXPECT_DOUBLE_EQ(split.joints[i]->limits->lower, -2.0);
+      EXPECT_DOUBLE_EQ(split.joints[i]->limits->upper, 3.0);
+    }
+    for (const auto& j : split.joints)
+    {
+      EXPECT_DOUBLE_EQ(j->limits->effort, 10.0);
+      EXPECT_DOUBLE_EQ(j->limits->velocity, 1.5);
+      EXPECT_DOUBLE_EQ(j->limits->acceleration, 0.75);
+      EXPECT_DOUBLE_EQ(j->limits->jerk, 5.0);
+    }
+  }
+
+  {  // Zero length plane normal
+    auto joint = std::make_shared<Joint>(tesseract::common::JointId("bad"));
+    joint->type = JointType::PLANAR;
+    joint->axis = Eigen::Vector3d::Zero();
+    EXPECT_ANY_THROW(tesseract::urdf::splitJoint(joint));  // NOLINT
+  }
+
+  {  // Other joint types, floating included, pass through unchanged
+    for (auto type : { JointType::FIXED, JointType::REVOLUTE, JointType::PRISMATIC, JointType::FLOATING })
+    {
+      auto joint = std::make_shared<Joint>(tesseract::common::JointId("j"));
+      joint->type = type;
+      auto split = tesseract::urdf::splitJoint(joint);
+      EXPECT_TRUE(split.links.empty());
+      ASSERT_EQ(split.joints.size(), 1);
+      EXPECT_EQ(split.joints[0], joint);
+    }
+  }
+}
+
+TEST(TesseractURDFUnit, parse_urdf_planar_joint)  // NOLINT
+{
+  tesseract::common::GeneralResourceLocator resource_locator;
+  {
+    std::string str =
+        R"(<robot name="test" tesseract:make_convex="true">
+             <joint name="j1" type="planar">
+               <parent link="l1"/>
+               <child link="l2"/>
+               <origin xyz="0 0 0" rpy="0 0 0"/>
+               <axis xyz="0 0 1"/>
+             </joint>
+             <link name="l1"/>
+             <link name="l2"/>
+           </robot>)";
+    auto sg = tesseract::urdf::parseURDFString(str, resource_locator);
+    ASSERT_TRUE(sg != nullptr);
+    EXPECT_TRUE(sg->isTree());
+    EXPECT_TRUE(sg->isAcyclic());
+    EXPECT_EQ(sg->getJoints().size(), 3);
+    EXPECT_EQ(sg->getLinks().size(), 4);
+    EXPECT_TRUE(sg->getRoot() == "l1");
+    EXPECT_TRUE(sg->getJoint(tesseract::common::JointId("j1")) == nullptr);
+    EXPECT_TRUE(sg->getJoint(tesseract::common::JointId("j1_x_planar")) != nullptr);
+    EXPECT_TRUE(sg->getJoint(tesseract::common::JointId("j1_y_planar")) != nullptr);
+    EXPECT_TRUE(sg->getJoint(tesseract::common::JointId("j1_yaw_planar")) != nullptr);
+    EXPECT_EQ(sg->getActiveJoints().size(), 3);
+  }
+
+  {  // Generated link name collides with a user link
+    std::string str =
+        R"(<robot name="test" tesseract:make_convex="true">
+             <joint name="j1" type="planar">
+               <parent link="l1"/>
+               <child link="l2"/>
+               <axis xyz="0 0 1"/>
+             </joint>
+             <link name="l1"/>
+             <link name="l2"/>
+             <link name="j1_x_planar_link"/>
+           </robot>)";
+    EXPECT_ANY_THROW(tesseract::urdf::parseURDFString(str, resource_locator));  // NOLINT
+  }
+
+  {  // Support model: iiwa on a planar base
+    auto sg = tesseract::urdf::parseURDFFile(
+        resource_locator.locateResource("package://tesseract/support/urdf/lbr_iiwa_14_r820_with_planar.urdf")
+            ->getFilePath(),
+        resource_locator);
+    ASSERT_TRUE(sg != nullptr);
+    EXPECT_TRUE(sg->isTree());
+    EXPECT_TRUE(sg->getRoot() == "world");
+    EXPECT_TRUE(sg->getJoint(tesseract::common::JointId("world-base_link_yaw_planar")) != nullptr);
   }
 }
 

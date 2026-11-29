@@ -169,6 +169,24 @@ tesseract::scene_graph::Joint::Ptr parseJoint(const tinyxml2::XMLElement* xml_el
       }
     }
   }
+  else if (j->type == tesseract::scene_graph::JointType::PLANAR)
+  {
+    // Optional for planar joints: lower/upper bound the in-plane translation, effort/velocity/acceleration/jerk apply
+    // to all three planar degrees of freedom. See tesseract::urdf::splitJoint.
+    const tinyxml2::XMLElement* limits = xml_element->FirstChildElement("limit");
+    if (limits != nullptr)
+    {
+      try
+      {
+        j->limits = parseLimits(limits);
+      }
+      catch (...)
+      {
+        std::throw_with_nested(
+            std::runtime_error("Joint: Failed parsing element 'limits' for joint '" + joint_name + "'!"));
+      }
+    }
+  }
 
   // get joint safety if exists
   const tinyxml2::XMLElement* safety = xml_element->FirstChildElement("safety_controller");
