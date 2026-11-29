@@ -2,6 +2,7 @@
 TESSERACT_COMMON_IGNORE_WARNINGS_PUSH
 #include <gtest/gtest.h>
 #include <iostream>
+#include <limits>
 TESSERACT_COMMON_IGNORE_WARNINGS_POP
 
 #include <tesseract/common/interpolators.h>
@@ -50,9 +51,98 @@ TEST(TesseractCommonUnit, splineFunctionWithDerivatives)  // NOLINT
   // Check that input knots are hit exactly
   for (long ind = 0; ind < xvals.size(); ind++)
     EXPECT_NEAR(spline(xvals[ind]), yvals[ind], 1e-8);
+}
 
-  // Note: Interpolating using derivatives is not tested here because it requires patches to Eigen. See note in class
-  // documentation
+TEST(TesseractCommonUnit, splineFunctionDerivativesMatchConstraints)  // NOLINT
+{
+  // Constrain the end slopes of y = x^3 to their true values on an x range wider than [0, 1]. The slopes must hold in
+  // the caller's x coordinates, not the normalized ones.
+  Eigen::VectorXd xvals = Eigen::VectorXd::LinSpaced(10, 0.0, 9.0);
+  Eigen::VectorXd yvals = xvals.array().cube();
+
+  Eigen::VectorXd derivatives(2);
+  derivatives << 0., 3. * 9. * 9.;
+  Eigen::VectorXi indices(2);
+  indices << 0, static_cast<int>(xvals.size() - 1);
+
+  tesseract::common::SplineFunction spline(xvals, yvals, derivatives, indices);
+
+  for (long ind = 0; ind < xvals.size(); ind++)
+    EXPECT_NEAR(spline(xvals[ind]), yvals[ind], 1e-8);
+
+  // One-sided finite differences at the ends; the step is small relative to the 9-unit range
+  const double h = 1e-6;
+  EXPECT_NEAR((spline(xvals[0] + h) - spline(xvals[0])) / h, derivatives[0], 1e-3);
+  EXPECT_NEAR((spline(xvals[9]) - spline(xvals[9] - h)) / h, derivatives[1], 1e-3);
+}
+
+TEST(TesseractCommonUnit, splineFunctionRejectsInvalidInput)  // NOLINT
+{
+  using tesseract::common::SplineFunction;
+  using tesseract::common::SplineInputError;
+
+  Eigen::VectorXd x3(3);
+  x3 << 0, 1, 2;
+  Eigen::VectorXd y3(3);
+  y3 << 0, 1, 4;
+
+  // Fewer than two points: x range has zero width
+  Eigen::VectorXd x1(1);
+  x1 << 0;
+  Eigen::VectorXd y1(1);
+  y1 << 1;
+  EXPECT_THROW(SplineFunction(x1, y1), SplineInputError);  // NOLINT
+
+  // Mismatched sizes
+  Eigen::VectorXd y2(2);
+  y2 << 0, 1;
+  EXPECT_THROW(SplineFunction(x3, y2), SplineInputError);  // NOLINT
+
+  // Duplicate and decreasing x
+  Eigen::VectorXd x_dup(3);
+  x_dup << 0, 1, 1;
+  EXPECT_THROW(SplineFunction(x_dup, y3), SplineInputError);  // NOLINT
+  Eigen::VectorXd x_dec(3);
+  x_dec << 0, 2, 1;
+  EXPECT_THROW(SplineFunction(x_dec, y3), SplineInputError);  // NOLINT
+
+  // All x equal: zero-width range
+  Eigen::VectorXd x_same = Eigen::VectorXd::Constant(3, 1.0);
+  EXPECT_THROW(SplineFunction(x_same, y3), SplineInputError);  // NOLINT
+
+  // Non-finite values
+  Eigen::VectorXd x_nan = x3;
+  x_nan[1] = std::numeric_limits<double>::quiet_NaN();
+  EXPECT_THROW(SplineFunction(x_nan, y3), SplineInputError);  // NOLINT
+  Eigen::VectorXd y_inf = y3;
+  y_inf[2] = std::numeric_limits<double>::infinity();
+  EXPECT_THROW(SplineFunction(x3, y_inf), SplineInputError);  // NOLINT
+
+  // Derivative constraints: size mismatch, index out of range, non-finite value
+  Eigen::VectorXd d1(1);
+  d1 << 0;
+  Eigen::VectorXi i2(2);
+  i2 << 0, 2;
+  EXPECT_THROW(SplineFunction(x3, y3, d1, i2), SplineInputError);  // NOLINT
+  Eigen::VectorXi i_out(1);
+  i_out << 3;
+  EXPECT_THROW(SplineFunction(x3, y3, d1, i_out), SplineInputError);  // NOLINT
+  Eigen::VectorXi i_neg(1);
+  i_neg << -1;
+  EXPECT_THROW(SplineFunction(x3, y3, d1, i_neg), SplineInputError);  // NOLINT
+  Eigen::VectorXd d_nan(1);
+  d_nan << std::numeric_limits<double>::quiet_NaN();
+  Eigen::VectorXi i0(1);
+  i0 << 0;
+  EXPECT_THROW(SplineFunction(x3, y3, d_nan, i0), SplineInputError);  // NOLINT
+}
+
+TEST(TesseractCommonUnit, interpolateCubicSplineRejectsSingleWaypoint)  // NOLINT
+{
+  tesseract::common::TrajArray input_traj(1, 3);
+  input_traj << 1, 2, 3;
+  EXPECT_THROW(tesseract::common::interpolateCubicSpline(input_traj, 5),  // NOLINT
+               tesseract::common::SplineInputError);
 }
 
 TEST(TesseractCommonUnit, interpolateCubicSpline)  // NOLINT
