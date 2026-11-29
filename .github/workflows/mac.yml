@@ -59,6 +59,8 @@ jobs:
     - name: vcpkg build
       uses: johnwason/vcpkg-action@v8
       with:
+        # microsoft/vcpkg#55202: kubazip archive hash fix, not yet in a vcpkg release
+        revision: 504152f3f2a9fc3290c4214d05ff641be2c9b4c1
         pkgs: >-
           ${{ env.VCPKG_PKGS }}
         triplet: ${{ matrix.config.vcpkg_triplet }}
