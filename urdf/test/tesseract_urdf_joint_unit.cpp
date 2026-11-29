@@ -219,9 +219,23 @@ TEST(TesseractURDFUnit, parse_joint)  // NOLINT
     EXPECT_TRUE(elem->child_link_id == "link2");
     EXPECT_TRUE(elem->calibration == nullptr);
     EXPECT_TRUE(elem->dynamics == nullptr);
-    EXPECT_TRUE(elem->limits == nullptr);
+    ASSERT_TRUE(elem->limits != nullptr);  // optional for planar joints, bounds the in-plane translation
+    EXPECT_NEAR(elem->limits->lower, -2.2, 1e-8);
+    EXPECT_NEAR(elem->limits->upper, 0.7, 1e-8);
     EXPECT_TRUE(elem->safety == nullptr);
     EXPECT_TRUE(elem->mimic == nullptr);
+  }
+
+  {
+    std::string str = R"(<joint name="my_joint" type="planar">
+                           <parent link="link1"/>
+                           <child link="link2"/>
+                         </joint>)";
+    tesseract::scene_graph::Joint::Ptr elem;
+    EXPECT_TRUE(runTest<tesseract::scene_graph::Joint::Ptr>(
+        elem, &tesseract::urdf::parseJoint, str, tesseract::urdf::JOINT_ELEMENT_NAME.data()));
+    EXPECT_TRUE(elem->type == tesseract::scene_graph::JointType::PLANAR);
+    EXPECT_TRUE(elem->limits == nullptr);
   }
 
   {

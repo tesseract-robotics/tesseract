@@ -28,6 +28,8 @@
 TESSERACT_COMMON_IGNORE_WARNINGS_PUSH
 #include <string>
 #include <memory>
+#include <string_view>
+#include <vector>
 TESSERACT_COMMON_IGNORE_WARNINGS_POP
 
 #include <tesseract/scene_graph/fwd.h>
@@ -56,6 +58,37 @@ std::unique_ptr<tesseract::scene_graph::SceneGraph> parseURDFString(const std::s
  */
 std::unique_ptr<tesseract::scene_graph::SceneGraph> parseURDFFile(const std::string& path,
                                                                   const tesseract::common::ResourceLocator& locator);
+
+/** @brief Suffix of the joints generated when a planar joint is split, see splitJoint */
+static constexpr std::string_view PLANAR_JOINT_SUFFIX = "planar";
+
+/** @brief The links and joints that replace a single URDF joint in the scene graph */
+struct SplitJointResult
+{
+  std::vector<std::shared_ptr<tesseract::scene_graph::Link>> links;
+  std::vector<std::shared_ptr<tesseract::scene_graph::Joint>> joints;
+};
+
+/**
+ * @brief Expand joint types the state solver can not represent directly into a chain of single-dof joints
+ *
+ * A planar joint `<name>` with plane normal `axis` becomes
+ *   parent -> `<name>_x_planar` (prismatic) -> `<name>_x_planar_link`
+ *          -> `<name>_y_planar` (prismatic) -> `<name>_y_planar_link`
+ *          -> `<name>_yaw_planar` (continuous, about `axis`) -> child
+ * The x/y axes span the plane and reduce to the joint frame x and y axes when `axis` is (0, 0, 1). An optional
+ * `<limit>` on the planar joint bounds the x/y translation and sets effort/velocity/acceleration/jerk of all three
+ * joints; without it the translation is unbounded. Yaw is limited to [-pi, pi]. Dynamics, safety and calibration
+ * are copied to each generated joint.
+ *
+ * All other joint types, including floating joints, are returned unchanged.
+ *
+ * @todo Replace with native multi-variable joints (cf. moveit::core::PlanarJointModel) in the state solver
+ * @param joint Input joint
+ * @throws std::nested_exception if the joint is null, a planar mimic joint, or has a zero length axis
+ * @return The links and joints to add to the scene graph in place of the input joint
+ */
+SplitJointResult splitJoint(const std::shared_ptr<tesseract::scene_graph::Joint>& joint);
 
 void writeURDFFile(const std::shared_ptr<const tesseract::scene_graph::SceneGraph>& sg,
                    const std::string& package_path,
