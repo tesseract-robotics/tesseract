@@ -300,12 +300,12 @@ bool processImplicitSDFPair(const CollisionObjectWrapper& cow1,
   if (is_mesh(*geometry1) || is_mesh(*geometry2))
   {
     const bool mesh_first = is_mesh(*geometry1);
-    const auto& mesh = static_cast<const tesseract::geometry::PolygonMesh&>(mesh_first ? *geometry1 : *geometry2);
     const auto& field =
         static_cast<const tesseract::geometry::SignedDistanceField&>(mesh_first ? *geometry2 : *geometry1);
-    // shortcut: the tree is rebuilt for every check (O(faces log faces)); cache it per geometry if meshes get large.
+    const LazySDFTriangleTree& triangles = *(mesh_first ? cow1.getSDFTriangles(static_cast<std::size_t>(shape_index1)) :
+                                                          cow2.getSDFTriangles(static_cast<std::size_t>(shape_index2)));
     config.stop_at_first_contact = (cdata.req.type == ContactTestType::FIRST);
-    implicit_contacts = collideTrianglesSDF(makeSDFTriangleTree(mesh.getVertices(), triangulateFaces(*mesh.getFaces())),
+    implicit_contacts = collideTrianglesSDF(triangles.get(),
                                             mesh_first ? geometry_pose1 : geometry_pose2,
                                             field,
                                             mesh_first ? geometry_pose2 : geometry_pose1,
@@ -506,6 +506,15 @@ CollisionObjectWrapper::CollisionObjectWrapper(tesseract::common::LinkId id,
   m_collisionFilterMask = CollisionFilterGroups::StaticFilter | CollisionFilterGroups::KinematicFilter;
 
   collision_geometries_.reserve(shapes_.size());
+  sdf_triangles_.reserve(shapes_.size());
+  for (const auto& shape : shapes_)
+  {
+    const bool is_mesh = shape->getType() == tesseract::geometry::GeometryType::MESH ||
+                         shape->getType() == tesseract::geometry::GeometryType::CONVEX_MESH;
+    sdf_triangles_.push_back(
+        is_mesh ? SDFTriangleTreeCache::get(std::static_pointer_cast<const tesseract::geometry::PolygonMesh>(shape)) :
+                  nullptr);
+  }
   collision_objects_.reserve(shapes_.size());
   collision_objects_raw_.reserve(shapes_.size());
   for (std::size_t i = 0; i < shapes_.size(); ++i)  // NOLINT

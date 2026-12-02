@@ -54,6 +54,7 @@ TESSERACT_COMMON_IGNORE_WARNINGS_POP
 #include <tesseract/collision/types.h>
 #include <tesseract/collision/common.h>
 #include <tesseract/collision/fcl/fcl_collision_object_wrapper.h>
+#include <tesseract/collision/implicit_sdf_collision_solver.h>
 
 namespace tesseract::collision::fcl_internal
 {
@@ -110,6 +111,15 @@ public:
 
   const tesseract::common::VectorIsometry3d& getCollisionGeometriesTransforms() const { return shape_poses_; }
 
+  /**
+   * @brief The triangle tree of the mesh or convex mesh at @p shape_index, built on first use and shared
+   * with clones; null for other shapes
+   */
+  const LazySDFTriangleTree* getSDFTriangles(std::size_t shape_index) const
+  {
+    return sdf_triangles_[shape_index].get();
+  }
+
   void setCollisionObjectsTransform(const Eigen::Isometry3d& pose)
   {
     world_pose_ = pose;
@@ -142,6 +152,7 @@ public:
     clone_cow->shapes_ = shapes_;
     clone_cow->shape_poses_ = shape_poses_;
     clone_cow->collision_geometries_ = collision_geometries_;
+    clone_cow->sdf_triangles_ = sdf_triangles_;
 
     clone_cow->collision_objects_.reserve(collision_objects_.size());
     clone_cow->collision_objects_raw_.reserve(collision_objects_.size());
@@ -177,6 +188,8 @@ protected:
   CollisionShapesConst shapes_;
   tesseract::common::VectorIsometry3d shape_poses_;
   std::vector<CollisionGeometryPtr> collision_geometries_;
+  /** @brief One per shape: a mesh's triangle tree for signed distance field checks, else null */
+  std::vector<std::shared_ptr<const LazySDFTriangleTree>> sdf_triangles_;
   std::vector<CollisionObjectPtr> collision_objects_;
   /**
    * @brief The raw pointer is also stored because FCL accepts vectors for batch process.
