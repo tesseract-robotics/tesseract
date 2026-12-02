@@ -1338,6 +1338,146 @@ TEST(TesseractGeometryUnit, SparseSignedDistanceFieldActivity)  // NOLINT
   EXPECT_FALSE(tesseract::geometry::isIdentical(level_set, unknown));
 }
 
+TEST(TesseractGeometryUnit, SignedDistanceFieldDistanceLowerBound)  // NOLINT
+{
+  using tesseract::geometry::SignedDistanceField;
+  constexpr double inf = std::numeric_limits<double>::infinity();
+  const double voxel = 0.05;
+  bool answered = true;
+
+  // A dense field answers throughout its domain, and nowhere outside it.
+  auto dense = makeGridField(SPHERE, 0.5, 21);
+  const Eigen::Vector3d near(0.31, 0.012, 0.007);
+  EXPECT_EQ(dense->getDistanceLowerBound(near, &answered), dense->getDistance(near));
+  EXPECT_TRUE(answered);
+  EXPECT_EQ(dense->getDistanceLowerBound(Eigen::Vector3d(2, 0, 0), &answered), -inf);
+  EXPECT_FALSE(answered);
+  EXPECT_EQ(dense->getDistanceLowerBound(near), dense->getDistance(near));  // the flag is optional
+
+  // A saturated band, clamped at 0.1: a read at the clamp outside is no answer, but it bounds the
+  // distance (at least the clamp); at the clamp inside it is a contact, as read.
+  const std::vector<std::uint8_t> clamped_grid =
+      makeNanoVDBGrid([](const Eigen::Vector3d& p) { return std::clamp(SPHERE(p), -0.1, 0.1); },
+                      Eigen::Vector3d::Zero(),
+                      voxel,
+                      Eigen::Vector3i::Constant(-10),
+                      Eigen::Vector3i::Constant(10));
+  const SignedDistanceField clamped(clamped_grid, 0.1);
+  EXPECT_NEAR(clamped.getDistanceLowerBound(near, &answered), SPHERE(near), 5e-3);
+  EXPECT_TRUE(answered);
+  const Eigen::Vector3d far_outside(0.46, 0.01, 0.02);
+  EXPECT_EQ(clamped.getDistance(far_outside), inf);
+  EXPECT_NEAR(clamped.getDistanceLowerBound(far_outside, &answered), 0.1, 1e-6);
+  EXPECT_FALSE(answered);
+  EXPECT_NEAR(clamped.getDistanceLowerBound(Eigen::Vector3d(0.01, 0.02, 0.03), &answered), -0.1, 1e-6);
+  EXPECT_TRUE(answered);
+  EXPECT_EQ(clamped.getDistanceLowerBound(Eigen::Vector3d(0.9, 0, 0), &answered), -inf);  // outside the domain
+  EXPECT_FALSE(answered);
+
+  // A band without data deep inside: no data bounds nothing.
+  const std::vector<std::uint8_t> band =
+      makeNanoVDBGrid(SPHERE,
+                      Eigen::Vector3d::Zero(),
+                      voxel,
+                      Eigen::Vector3i::Constant(-10),
+                      Eigen::Vector3i::Constant(10),
+                      [voxel](const Eigen::Vector3d& p) { return std::abs(SPHERE(p)) <= 2.0 * voxel; });
+  const SignedDistanceField gappy(band, 0.1);
+  EXPECT_EQ(gappy.getDistanceLowerBound(Eigen::Vector3d(0.01, 0.02, 0.03), &answered), -inf);
+  EXPECT_FALSE(answered);
+
+  // Levels: past the fine level's clamp the coarse level answers; where both are saturated outside,
+  // the bound is the larger clamp.
+  const auto fine = std::make_shared<SignedDistanceField>(
+      makeNanoVDBGrid([](const Eigen::Vector3d& p) { return std::clamp(SPHERE(p), -0.05, 0.05); },
+                      Eigen::Vector3d::Zero(),
+                      0.025,
+                      Eigen::Vector3i::Constant(-20),
+                      Eigen::Vector3i::Constant(20)),
+      0.05);
+  const auto coarse = std::make_shared<SignedDistanceField>(clamped_grid, 0.1);
+  const SignedDistanceField levels(std::vector<SignedDistanceField::ConstPtr>{ fine, coarse });
+  const Eigen::Vector3d between(0.38, 0.01, 0.02);  // 0.08 out: past the fine clamp, inside the coarse one
+  EXPECT_EQ(levels.getDistanceLowerBound(between, &answered), levels.getDistance(between));
+  EXPECT_TRUE(answered);
+  EXPECT_NEAR(levels.getDistanceLowerBound(far_outside, &answered), 0.1, 1e-6);
+  EXPECT_FALSE(answered);
+}
+
+TEST(TesseractGeometryUnit, SignedDistanceFieldMayAnswerIn)  // NOLINT
+{
+  using tesseract::geometry::SignedDistanceField;
+  const double voxel = 0.05;
+  const auto box = [](const Eigen::Vector3d& centre, double half) {
+    return Eigen::AlignedBox3d(centre.array() - half, centre.array() + half);
+  };
+  // Never false where a read answers: every box that says "no" must read +inf at its corners and centre.
+  const auto check_consistent = [&box](const SignedDistanceField& field) {
+    for (int i = 0; i < 10; ++i)
+      for (int j = 0; j < 10; ++j)
+        for (int k = 0; k < 10; ++k)
+        {
+          const Eigen::AlignedBox3d b =
+              box(Eigen::Vector3d(-0.45 + (0.1 * i), -0.45 + (0.1 * j), -0.45 + (0.1 * k)), 0.02);
+          if (field.mayAnswerIn(b))
+            continue;
+          for (const Eigen::Vector3d& p : std::array<Eigen::Vector3d, 3>{ b.min(), b.max(), b.center() })
+            EXPECT_TRUE(std::isinf(field.getDistance(p))) << p.transpose();
+        }
+  };
+
+  // A band clamped at 0.1: it answers within 0.1 of the surface only.
+  const SignedDistanceField clamped(
+      makeNanoVDBGrid([](const Eigen::Vector3d& p) { return std::clamp(SPHERE(p), -0.1, 0.1); },
+                      Eigen::Vector3d::Zero(),
+                      voxel,
+                      Eigen::Vector3i::Constant(-10),
+                      Eigen::Vector3i::Constant(10)),
+      0.1);
+  EXPECT_TRUE(clamped.mayAnswerIn(box(Eigen::Vector3d(0.3, 0, 0), 0.01)));          // on the surface
+  EXPECT_TRUE(clamped.mayAnswerIn(box(Eigen::Vector3d::Zero(), 1.0)));              // everything
+  EXPECT_FALSE(clamped.mayAnswerIn(box(Eigen::Vector3d(0.45, 0.45, 0.45), 0.02)));  // past the band
+  EXPECT_FALSE(clamped.mayAnswerIn(box(Eigen::Vector3d(3, 0, 0), 0.5)));            // outside the domain
+  EXPECT_FALSE(clamped.mayAnswerIn(Eigen::AlignedBox3d()));                         // empty
+  check_consistent(clamped);
+
+  // A band with no data deep inside: there it cannot answer either.
+  const std::vector<std::uint8_t> band =
+      makeNanoVDBGrid(SPHERE,
+                      Eigen::Vector3d::Zero(),
+                      voxel,
+                      Eigen::Vector3i::Constant(-10),
+                      Eigen::Vector3i::Constant(10),
+                      [voxel](const Eigen::Vector3d& p) { return std::abs(SPHERE(p)) <= 2.0 * voxel; });
+  const SignedDistanceField gappy(band, 0.1);
+  EXPECT_FALSE(gappy.mayAnswerIn(box(Eigen::Vector3d::Zero(), 0.02)));
+  EXPECT_TRUE(gappy.mayAnswerIn(box(Eigen::Vector3d(0.3, 0, 0), 0.01)));
+  check_consistent(gappy);
+
+  // The same grid as a level set whose background is inside (-0.1): unstored space reads as inside,
+  // which is an answer (a contact), so it may answer anywhere in the domain.
+  const std::vector<std::uint8_t> interior =
+      makeNanoVDBGrid([](const Eigen::Vector3d& p) { return std::clamp(SPHERE(p), -0.1, 0.1); },
+                      Eigen::Vector3d::Zero(),
+                      voxel,
+                      Eigen::Vector3i::Constant(-10),
+                      Eigen::Vector3i::Constant(10),
+                      [voxel](const Eigen::Vector3d& p) { return SPHERE(p) >= -2.0 * voxel; },
+                      -0.1F);
+  const SignedDistanceField level_set(withGridClass(interior, 1), 0.1);
+  EXPECT_TRUE(level_set.mayAnswerIn(box(Eigen::Vector3d::Zero(), 0.02)));
+  check_consistent(level_set);
+
+  // Levels: either level answering is enough. A dense field answers throughout its domain.
+  const SignedDistanceField levels(std::vector<SignedDistanceField::ConstPtr>{
+      std::make_shared<SignedDistanceField>(band, 0.1), std::make_shared<SignedDistanceField>(clamped) });
+  EXPECT_TRUE(levels.mayAnswerIn(box(Eigen::Vector3d::Zero(), 0.02)));  // the clamped level reads inside
+  check_consistent(levels);
+  auto dense = makeGridField(SPHERE, 0.5, 21);
+  EXPECT_TRUE(dense->mayAnswerIn(box(Eigen::Vector3d(0.45, 0.45, 0.45), 0.02)));
+  EXPECT_FALSE(dense->mayAnswerIn(box(Eigen::Vector3d(3, 0, 0), 0.5)));
+}
+
 TEST(TesseractGeometryUnit, SparseSignedDistanceFieldEncoding)  // NOLINT
 {
   using tesseract::geometry::SignedDistanceField;

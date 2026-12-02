@@ -46,12 +46,14 @@ TESSERACT_COMMON_IGNORE_WARNINGS_PUSH
 #include <BulletCollision/CollisionShapes/btCollisionShape.h>
 #include <BulletCollision/CollisionDispatch/btManifoldResult.h>
 #include <btBulletCollisionCommon.h>
+#include <memory>
 TESSERACT_COMMON_IGNORE_WARNINGS_POP
 
 #include <tesseract/common/logging.h>
 #include <tesseract/collision/types.h>
 #include <tesseract/collision/common.h>
 #include <tesseract/collision/bullet/bullet_collision_shape_cache.h>
+#include <tesseract/collision/implicit_sdf_collision_solver.h>
 
 namespace tesseract::collision::bullet_internal
 {
@@ -150,6 +152,19 @@ protected:
 using COW = CollisionObjectWrapper;
 using Link2Cow = std::unordered_map<tesseract::common::LinkId, COW::Ptr>;
 using Link2ConstCow = std::unordered_map<tesseract::common::LinkId, COW::ConstPtr>;
+
+/**
+ * @brief A convex mesh's hull that also keeps the mesh's triangles. Bullet's hull keeps only its
+ * points, and the signed distance field check reads the faces.
+ */
+class TesseractConvexHullShape : public btConvexHullShape
+{
+public:
+  BT_DECLARE_ALIGNED_ALLOCATOR();
+
+  /** @brief The mesh's triangles, in the shape's frame, as the signed distance field check searches them */
+  std::shared_ptr<const SDFTriangleTree> triangles;
+};
 
 /** @brief This is a casted collision shape used for checking if an object is collision free between two transforms */
 struct CastHullShape : public btConvexShape

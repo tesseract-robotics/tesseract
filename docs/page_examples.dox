@@ -22,6 +22,7 @@ Working with geometric representations:
 Setting up and performing collision queries:
 
 - @subpage box_box_example
+- @subpage convex_mesh_sdf_example
 
 ## Configuration & Schemas
 

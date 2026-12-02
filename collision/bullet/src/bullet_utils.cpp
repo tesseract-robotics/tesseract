@@ -205,7 +205,9 @@ std::shared_ptr<BulletCollisionShape> createShapePrimitive(const tesseract::geom
 
   if (vertice_count > 0 && triangle_count > 0)
   {
-    auto convex_hull_shape = std::make_shared<btConvexHullShape>();
+    auto convex_hull_shape = std::make_shared<TesseractConvexHullShape>();
+    convex_hull_shape->triangles = std::make_shared<const SDFTriangleTree>(
+        makeSDFTriangleTree(geom->getVertices(), triangulateFaces(*geom->getFaces())));
     // recalcLocalAabb() caches the local AABB grown by the margin set at that time, and setMargin() does not
     // recompute it. Set the margin first, so the cached AABB does not keep Bullet's default
     // CONVEX_DISTANCE_MARGIN (0.04). addPoint() recalculates the AABB over all points by default, which makes

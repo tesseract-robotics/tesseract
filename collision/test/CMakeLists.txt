@@ -96,3 +96,12 @@ target_compile_options(collision_sdf_interpolation_benchmark PRIVATE ${TESSERACT
                                                                      ${TESSERACT_COMPILE_OPTIONS_PUBLIC})
 target_compile_definitions(collision_sdf_interpolation_benchmark PRIVATE ${TESSERACT_COMPILE_DEFINITIONS})
 target_cxx_version(collision_sdf_interpolation_benchmark PRIVATE VERSION ${TESSERACT_CXX_VERSION})
+
+# Time of one convex hull vs signed distance field check (a report, not a test).
+add_executable(collision_convex_sdf_benchmark convex_sdf_benchmark.cpp)
+target_link_libraries(collision_convex_sdf_benchmark PRIVATE tesseract::collision_bullet tesseract::geometry
+                                                             Eigen3::Eigen)
+target_compile_options(collision_convex_sdf_benchmark PRIVATE ${TESSERACT_COMPILE_OPTIONS_PRIVATE}
+                                                              ${TESSERACT_COMPILE_OPTIONS_PUBLIC})
+target_compile_definitions(collision_convex_sdf_benchmark PRIVATE ${TESSERACT_COMPILE_DEFINITIONS})
+target_cxx_version(collision_convex_sdf_benchmark PRIVATE VERSION ${TESSERACT_CXX_VERSION})

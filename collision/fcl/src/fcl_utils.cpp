@@ -59,6 +59,7 @@ TESSERACT_COMMON_IGNORE_WARNINGS_POP
 #include <tesseract/collision/implicit_sdf_collision_solver.h>
 #include <tesseract/geometry/geometries.h>
 #include <tesseract/geometry/impl/signed_distance_field.h>
+#include <utility>
 
 namespace tesseract::collision::fcl_internal
 {
@@ -279,13 +280,6 @@ bool processImplicitSDFPair(const CollisionObjectWrapper& cow1,
       cow2.getCollisionObjectsTransform() *
       cow2.getCollisionGeometriesTransforms()[static_cast<std::size_t>(shape_index2)];
 
-  const ImplicitSDFShape shape1 = makeImplicitSDFShape(*geometry1, geometry_pose1);
-  const ImplicitSDFShape shape2 = makeImplicitSDFShape(*geometry2, geometry_pose2);
-  if (!shape1.isValid() || !shape2.isValid())
-    throw std::runtime_error("FCL signed distance field collision does not support geometry pair types " +
-                             std::to_string(static_cast<int>(geometry1->getType())) + " and " +
-                             std::to_string(static_cast<int>(geometry2->getType())));
-
   const double security_margin = cdata.collision_margin_data.getCollisionMargin(link_pair);
 
   ImplicitSDFCollisionConfig config;
@@ -297,7 +291,44 @@ bool processImplicitSDFPair(const CollisionObjectWrapper& cow1,
   if (cdata.req.type == ContactTestType::FIRST || cdata.req.type == ContactTestType::CLOSEST)
     config.max_contacts = 1;
 
-  const std::vector<ImplicitSDFContact> implicit_contacts = collideImplicitSDF(shape1, shape2, config);
+  // A mesh, convex or not, is collided with the field by its faces; other shapes as implicit shapes.
+  const auto is_mesh = [](const tesseract::geometry::Geometry& geometry) {
+    return geometry.getType() == tesseract::geometry::GeometryType::CONVEX_MESH ||
+           geometry.getType() == tesseract::geometry::GeometryType::MESH;
+  };
+  std::vector<ImplicitSDFContact> implicit_contacts;
+  if (is_mesh(*geometry1) || is_mesh(*geometry2))
+  {
+    const bool mesh_first = is_mesh(*geometry1);
+    const auto& mesh = static_cast<const tesseract::geometry::PolygonMesh&>(mesh_first ? *geometry1 : *geometry2);
+    const auto& field =
+        static_cast<const tesseract::geometry::SignedDistanceField&>(mesh_first ? *geometry2 : *geometry1);
+    // shortcut: the tree is rebuilt for every check (O(faces log faces)); cache it per geometry if meshes get large.
+    config.stop_at_first_contact = (cdata.req.type == ContactTestType::FIRST);
+    implicit_contacts = collideTrianglesSDF(makeSDFTriangleTree(mesh.getVertices(), triangulateFaces(*mesh.getFaces())),
+                                            mesh_first ? geometry_pose1 : geometry_pose2,
+                                            field,
+                                            mesh_first ? geometry_pose2 : geometry_pose1,
+                                            config);
+    if (!mesh_first)
+    {
+      for (auto& contact : implicit_contacts)
+      {
+        contact.normal = -contact.normal;
+        std::swap(contact.nearest_points[0], contact.nearest_points[1]);
+      }
+    }
+  }
+  else
+  {
+    const ImplicitSDFShape shape1 = makeImplicitSDFShape(*geometry1, geometry_pose1);
+    const ImplicitSDFShape shape2 = makeImplicitSDFShape(*geometry2, geometry_pose2);
+    if (!shape1.isValid() || !shape2.isValid())
+      throw std::runtime_error("FCL signed distance field collision does not support geometry pair types " +
+                               std::to_string(static_cast<int>(geometry1->getType())) + " and " +
+                               std::to_string(static_cast<int>(geometry2->getType())));
+    implicit_contacts = collideImplicitSDF(shape1, shape2, config);
+  }
   if (implicit_contacts.empty())
     return false;
 

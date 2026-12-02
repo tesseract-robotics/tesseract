@@ -26,11 +26,16 @@ TESSERACT_COMMON_IGNORE_WARNINGS_PUSH
 #include <BulletCollision/CollisionShapes/btConeShape.h>
 #include <BulletCollision/CollisionShapes/btConvexShape.h>
 #include <BulletCollision/CollisionShapes/btCylinderShape.h>
-#include <BulletCollision/CollisionShapes/btPolyhedralConvexShape.h>
 #include <BulletCollision/CollisionShapes/btSphereShape.h>
+#include <BulletCollision/CollisionShapes/btTriangleShape.h>
+#include <algorithm>
+#include <cstdint>
+#include <limits>
+#include <memory>
 TESSERACT_COMMON_IGNORE_WARNINGS_POP
 
 #include <tesseract/common/logging.h>
+#include <tesseract/collision/types.h>
 #include <tesseract/collision/bullet/bullet_utils.h>
 #include <tesseract/collision/bullet/tesseract_convex_sdf_algorithm.h>
 #include <tesseract/collision/bullet/tesseract_sdf_collision_shape.h>
@@ -90,6 +95,23 @@ ImplicitSDFShape makeBulletConvexShape(const btConvexShape& shape, const btTrans
       return {};
   }
 }
+/**
+ * @brief The face search's configuration for the request being answered: one contact, and stop at the
+ * first, when only that is asked; up to the request's limit otherwise.
+ */
+ImplicitSDFCollisionConfig facesConfig(ImplicitSDFCollisionConfig config, const btCollisionObjectWrapper& wrapper)
+{
+  const auto* cdata = static_cast<const ContactTestData*>(wrapper.getCollisionObject()->getUserPointer());
+  if (cdata == nullptr)
+    return config;
+  if (cdata->req.type == ContactTestType::FIRST || cdata->req.type == ContactTestType::CLOSEST)
+    config.max_contacts = 1;
+  else if (cdata->req.contact_limit > 0)
+    config.max_contacts =
+        static_cast<int>(std::min<std::int64_t>(cdata->req.contact_limit, std::numeric_limits<int>::max()));
+  config.stop_at_first_contact = (cdata->req.type == ContactTestType::FIRST);
+  return config;
+}
 }  // namespace
 
 TesseractConvexSdfAlgorithm::TesseractConvexSdfAlgorithm(btPersistentManifold* mf,
@@ -117,55 +139,47 @@ void TesseractConvexSdfAlgorithm::processCollision(const btCollisionObjectWrappe
 
   const btCollisionShape& sdf_shape = *sdfBodyWrap->getCollisionShape();
   const auto* convex = static_cast<const btConvexShape*>(convexBodyWrap->getCollisionShape());
+  const btTransform& convex_transform = convexBodyWrap->getWorldTransform();
+  const btTransform& sdf_transform = sdfBodyWrap->getWorldTransform();
 
-  const ImplicitSDFShape implicit_convex = makeBulletConvexShape(*convex, convexBodyWrap->getWorldTransform());
+  ImplicitSDFCollisionConfig config;
+  config.contact_margin = static_cast<double>(resultOut->m_closestPointDistanceThreshold);
+  std::vector<ImplicitSDFContact> contacts;
+
+  // Primitives are collided as exact implicit shapes; a convex mesh's hull and a mesh's triangles by
+  // their faces (every point of them, not only their vertices).
+  const ImplicitSDFShape implicit_convex = makeBulletConvexShape(*convex, convex_transform);
   if (implicit_convex.isValid())
   {
-    const ImplicitSDFShape implicit_sdf = makeImplicitSdfShape(sdf_shape, sdfBodyWrap->getWorldTransform());
-    ImplicitSDFCollisionConfig config;
-    config.contact_margin = static_cast<double>(resultOut->m_closestPointDistanceThreshold);
-    const std::vector<ImplicitSDFContact> contacts = collideImplicitSDF(implicit_convex, implicit_sdf, config);
-
-    if (m_manifoldPtr == nullptr)
-    {
-      m_manifoldPtr =
-          m_dispatcher->getNewManifold(convexBodyWrap->getCollisionObject(), sdfBodyWrap->getCollisionObject());
-      m_ownManifold = true;
-    }
-    resultOut->setPersistentManifold(m_manifoldPtr);
-
-    for (const auto& contact : contacts)
-    {
-      // Bullet expects the normal on body B (the SDF) directed toward body A, whereas the shared
-      // solver returns the normal from shape 0 (the convex) toward shape 1 (the SDF).
-      resultOut->addContactPoint(convertEigenToBt(Eigen::Vector3d(-contact.normal)),
-                                 convertEigenToBt(contact.nearest_points[1]),
-                                 static_cast<btScalar>(contact.distance));
-    }
-    resultOut->refreshContactPoints();
-    return;
+    contacts = collideImplicitSDF(implicit_convex, makeImplicitSdfShape(sdf_shape, sdf_transform), config);
   }
-
-  // Preserve stock Bullet's vertex-query behavior for arbitrary polyhedra that do not yet have a
-  // backend-neutral signed-distance adapter.
-  btAlignedObjectArray<btVector3> query_vertices;
-  if (convex->isPolyhedral())
+  else if (const auto* hull = dynamic_cast<const TesseractConvexHullShape*>(convex))
   {
-    const auto* poly = static_cast<const btPolyhedralConvexShape*>(convex);
-    for (int v = 0; v < poly->getNumVertices(); v++)
-    {
-      btVector3 vtx;
-      poly->getVertex(v, vtx);
-      query_vertices.push_back(vtx);
-    }
+    contacts = collideTrianglesSDF(*hull->triangles,
+                                   convertBtToEigen(convex_transform),
+                                   static_cast<const TesseractSdfCollisionShape&>(sdf_shape).getField(),
+                                   convertBtToEigen(sdf_transform),
+                                   facesConfig(config, *convexBodyWrap));
   }
-
-  if (query_vertices.size() == 0)
+  else if (convex->getShapeType() == TRIANGLE_SHAPE_PROXYTYPE)
+  {
+    const auto& triangle = static_cast<const btTriangleShape&>(*convex);
+    auto vertices = std::make_shared<const tesseract::common::VectorVector3d>(
+        tesseract::common::VectorVector3d{ convertBtToEigen(triangle.m_vertices1[0]),
+                                           convertBtToEigen(triangle.m_vertices1[1]),
+                                           convertBtToEigen(triangle.m_vertices1[2]) });
+    contacts = collideTrianglesSDF(makeSDFTriangleTree(std::move(vertices), { { 0, 1, 2 } }),
+                                   convertBtToEigen(convex_transform),
+                                   static_cast<const TesseractSdfCollisionShape&>(sdf_shape).getField(),
+                                   convertBtToEigen(sdf_transform),
+                                   facesConfig(config, *convexBodyWrap));
+  }
+  else
   {
     if (!m_warned_unsupported)
     {
       TESSERACT_LOG_WARN("Convex shape type '{}' cannot be collision checked against a signed distance field; "
-                         "only boxes, spheres, capsules, cylinders, cones and polyhedral shapes are supported. "
+                         "only boxes, spheres, capsules, cylinders, cones, convex meshes and meshes are supported. "
                          "No contacts will be reported for this pair.",
                          convex->getName());
       m_warned_unsupported = true;
@@ -181,24 +195,13 @@ void TesseractConvexSdfAlgorithm::processCollision(const btCollisionObjectWrappe
   }
   resultOut->setPersistentManifold(m_manifoldPtr);
 
-  const btScalar max_dist = resultOut->m_closestPointDistanceThreshold + SIMD_EPSILON;
-
-  for (int v = 0; v < query_vertices.size(); v++)
+  for (const auto& contact : contacts)
   {
-    const btVector3& vtx = query_vertices[v];
-    btVector3 vtx_world_space = convexBodyWrap->getWorldTransform() * vtx;
-    btVector3 vtx_in_sdf = sdfBodyWrap->getWorldTransform().invXform(vtx_world_space);
-
-    // Most vertices are beyond the threshold: their normal is never read.
-    btVector3 normal_local;
-    btScalar dist{ 0 };
-    if (querySdfShapeContact(sdf_shape, vtx_in_sdf, max_dist, dist, normal_local))
-    {
-      normal_local.safeNormalize();
-      btVector3 normal = sdfBodyWrap->getWorldTransform().getBasis() * normal_local;
-
-      resultOut->addContactPoint(normal, vtx_world_space - normal * dist, dist);
-    }
+    // Bullet expects the normal on body B (the SDF) directed toward body A, whereas the shared
+    // solvers return the normal from shape 0 (the convex) toward shape 1 (the SDF).
+    resultOut->addContactPoint(convertEigenToBt(Eigen::Vector3d(-contact.normal)),
+                               convertEigenToBt(contact.nearest_points[1]),
+                               static_cast<btScalar>(contact.distance));
   }
   resultOut->refreshContactPoints();
 }
