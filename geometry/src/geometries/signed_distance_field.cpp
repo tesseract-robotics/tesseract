@@ -31,6 +31,8 @@ TESSERACT_COMMON_IGNORE_WARNINGS_PUSH
 #include <mutex>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 
 extern "C" {
 #include <tinyvdb_nanovdb.h>
@@ -259,6 +261,42 @@ public:
     if (gradient != nullptr)
       gradient->setZero();
     return std::numeric_limits<double>::infinity();
+  }
+
+  /**
+   * @brief @ref query's distance where it answers (@p answered set); where it does not, how near the
+   * surface may be: the read itself where it is saturated outside (at least the band clamp away), and
+   * -infinity where the grid has no data.
+   */
+  double lowerBound(const Eigen::Vector3d& point, SignedDistanceFieldInterpolation method, bool& answered) const
+  {
+    double distance{ 0 };
+    answered = false;
+    if (!domain_.contains(point) || !answer(point, nullptr, method, method, distance))
+      return -std::numeric_limits<double>::infinity();
+    answered = !saturatedOutside(distance);
+    return distance;
+  }
+
+  /**
+   * @brief Whether a read anywhere in @p box (local frame) might answer (see @ref query). False only
+   * where every voxel such a read could use is missing or saturated outside the surface.
+   */
+  bool mayAnswerIn(const Eigen::AlignedBox3d& box) const
+  {
+    std::call_once(answer_map_once_, [this] { buildAnswerMap(); });
+    if (box.isEmpty() || !box.intersects(domain_))
+      return false;
+    if (answers_everywhere_)
+      return true;
+    // Every voxel a read in the box could use: the stencil reaches 1 below and 2 above (tricubic).
+    const Eigen::Array3d lo = ((box.min() - grid_.origin) / grid_.voxel_size).array().floor() - 1.0;
+    const Eigen::Array3d hi = ((box.max() - grid_.origin) / grid_.voxel_size).array().floor() + 2.0;
+    const Eigen::Vector3i lo_i = lo.max(grid_.active_min.cast<double>().array()).cast<int>().matrix();
+    const Eigen::Vector3i hi_i = hi.min(grid_.active_max.cast<double>().array()).cast<int>().matrix();
+    if ((lo_i.array() > hi_i.array()).any())
+      return false;
+    return searchAnswerMap(0, lo_i, hi_i);
   }
 
 private:
@@ -582,9 +620,174 @@ private:
   /** @brief Whether @p distance says only "at least the band clamp away, outside". */
   bool saturatedOutside(double distance) const { return distance > 0.0 && saturated(distance); }
 
+  /// Region sizes of the answer map, coarse to fine (log2 voxels): NanoVDB's upper, lower and leaf
+  /// nodes, with two levels between them so a box's search narrows quickly.
+  static constexpr std::array<int, 5> ANSWER_MAP_SHIFTS{ 12, 9, 7, 5, 3 };
+  /// The level of ANSWER_MAP_SHIFTS that holds 128^3 regions (an upper node's tiles).
+  static constexpr std::size_t ANSWER_MAP_UPPER_TILE_LEVEL = 2;
+
+  /** @brief Key of the region at @p shift holding voxel @p ijk. Two regions may share a key, which only makes the map
+   * more cautious. */
+  static std::uint64_t answerMapKey(const Eigen::Vector3i& ijk, int shift)
+  {
+    const auto part = [shift](int v) { return static_cast<std::uint64_t>(v >> shift) & 0x1FFFFFU; };
+    return (part(ijk.x()) << 42U) | (part(ijk.y()) << 21U) | part(ijk.z());
+  }
+
+  /** @brief Record that a read may answer somewhere in the region of size 2^(shift of @p level) at @p corner. */
+  void markAnswering(const Eigen::Vector3i& corner, std::size_t level) const
+  {
+    for (std::size_t i = 0; i <= level; ++i)
+      may_answer_[i].insert(answerMapKey(corner, ANSWER_MAP_SHIFTS[i]));
+  }
+
+  /**
+   * @brief Map where reads may answer, from the grid's leaves and tiles. A voxel or tile counts if it
+   * holds data (active, or any value in a level set) not saturated outside the surface.
+   */
+  void buildAnswerMap() const
+  {
+    const pnanovdb_buf_t buf = grid_.buffer();
+    const pnanovdb_grid_handle_t grid_handle = { { 0U } };
+    const pnanovdb_tree_handle_t tree = pnanovdb_grid_get_tree(buf, grid_handle);
+    const pnanovdb_grid_type_t type = PNANOVDB_GRID_TYPE_FLOAT;
+    const bool level_set = grid_.level_set;
+    const auto answers = [this](float value) { return !saturatedOutside(static_cast<double>(value)); };
+
+    const pnanovdb_root_handle_t root = pnanovdb_tree_get_root(buf, tree);
+    // A level set reads its background wherever nothing is stored.
+    if (level_set && answers(pnanovdb_read_float(buf, pnanovdb_root_get_background_address(type, buf, root))))
+      answers_everywhere_ = true;
+    for (pnanovdb_uint32_t n = 0; n < pnanovdb_root_get_tile_count(buf, root); ++n)
+    {
+      const pnanovdb_root_tile_handle_t tile = pnanovdb_root_get_tile(type, root, n);
+      if (pnanovdb_root_tile_get_child(buf, tile) == 0 && (level_set || pnanovdb_root_tile_get_state(buf, tile) != 0) &&
+          answers(pnanovdb_read_float(buf, pnanovdb_root_tile_get_value_address(type, buf, tile))))
+        answers_everywhere_ = true;  // a 4096^3 tile: not worth mapping
+    }
+
+    const pnanovdb_uint64_t upper_size = PNANOVDB_GRID_TYPE_GET(type, upper_size);
+    const pnanovdb_uint64_t first_upper = tree.address.byte_offset + pnanovdb_tree_get_node_offset_upper(buf, tree);
+    for (pnanovdb_uint64_t i = 0; i < pnanovdb_tree_get_node_count_upper(buf, tree); ++i)
+    {
+      const pnanovdb_upper_handle_t upper = { pnanovdb_address_offset64(pnanovdb_address_null(),
+                                                                        first_upper + (i * upper_size)) };
+      const pnanovdb_coord_t c = pnanovdb_upper_get_bbox_min(buf, upper);
+      const Eigen::Vector3i origin(c.x & ~4095, c.y & ~4095, c.z & ~4095);
+      for (pnanovdb_uint32_t n = 0; n < 32768U; ++n)
+      {
+        if (pnanovdb_upper_get_child_mask(buf, upper, n) != 0U ||
+            (!level_set && pnanovdb_upper_get_value_mask(buf, upper, n) == 0U) ||
+            !answers(pnanovdb_read_float(buf, pnanovdb_upper_get_table_address(type, buf, upper, n))))
+          continue;
+        const Eigen::Vector3i corner = origin + (128 * Eigen::Vector3i(static_cast<int>((n >> 10U) & 31U),
+                                                                       static_cast<int>((n >> 5U) & 31U),
+                                                                       static_cast<int>(n & 31U)));
+        markAnswering(corner, ANSWER_MAP_UPPER_TILE_LEVEL);
+        answers_throughout_.insert(answerMapKey(corner, ANSWER_MAP_SHIFTS[ANSWER_MAP_UPPER_TILE_LEVEL]));
+      }
+    }
+
+    const std::size_t finest = ANSWER_MAP_SHIFTS.size() - 1;
+    const pnanovdb_uint64_t lower_size = PNANOVDB_GRID_TYPE_GET(type, lower_size);
+    const pnanovdb_uint64_t first_lower = tree.address.byte_offset + pnanovdb_tree_get_node_offset_lower(buf, tree);
+    for (pnanovdb_uint64_t i = 0; i < pnanovdb_tree_get_node_count_lower(buf, tree); ++i)
+    {
+      const pnanovdb_lower_handle_t lower = { pnanovdb_address_offset64(pnanovdb_address_null(),
+                                                                        first_lower + (i * lower_size)) };
+      const pnanovdb_coord_t c = pnanovdb_lower_get_bbox_min(buf, lower);
+      const Eigen::Vector3i origin(c.x & ~127, c.y & ~127, c.z & ~127);
+      for (pnanovdb_uint32_t n = 0; n < 4096U; ++n)
+      {
+        if (pnanovdb_lower_get_child_mask(buf, lower, n) != 0U ||
+            (!level_set && pnanovdb_lower_get_value_mask(buf, lower, n) == 0U) ||
+            !answers(pnanovdb_read_float(buf, pnanovdb_lower_get_table_address(type, buf, lower, n))))
+          continue;
+        const Eigen::Vector3i corner = origin + (8 * Eigen::Vector3i(static_cast<int>((n >> 8U) & 15U),
+                                                                     static_cast<int>((n >> 4U) & 15U),
+                                                                     static_cast<int>(n & 15U)));
+        markAnswering(corner, finest);
+        answering_voxels_[answerMapKey(corner, 3)].fill(~std::uint64_t{ 0 });
+      }
+    }
+
+    const pnanovdb_uint64_t leaf_size = PNANOVDB_GRID_TYPE_GET(type, leaf_size);
+    const pnanovdb_uint64_t first_leaf = tree.address.byte_offset + pnanovdb_tree_get_node_offset_leaf(buf, tree);
+    for (pnanovdb_uint64_t i = 0; i < pnanovdb_tree_get_node_count_leaf(buf, tree); ++i)
+    {
+      const pnanovdb_leaf_handle_t leaf = { pnanovdb_address_offset64(pnanovdb_address_null(),
+                                                                      first_leaf + (i * leaf_size)) };
+      // Which of the leaf's voxels answer, in NanoVDB's order (bit n = x * 64 + y * 8 + z).
+      VoxelMask mask{};
+      bool any = false;
+      for (pnanovdb_uint32_t n = 0; n < 512U; ++n)
+      {
+        if ((level_set || pnanovdb_leaf_get_value_mask(buf, leaf, n) != 0U) &&
+            answers(pnanovdb_read_float(buf, pnanovdb_leaf_get_table_address(type, buf, leaf, n))))
+        {
+          mask[n >> 6U] |= std::uint64_t{ 1 } << (n & 63U);
+          any = true;
+        }
+      }
+      if (any)
+      {
+        const pnanovdb_coord_t c = pnanovdb_leaf_get_bbox_min(buf, leaf);
+        const Eigen::Vector3i corner(c.x & ~7, c.y & ~7, c.z & ~7);
+        markAnswering(corner, finest);
+        VoxelMask& stored = answering_voxels_[answerMapKey(corner, 3)];
+        for (std::size_t w = 0; w < mask.size(); ++w)
+          stored[w] |= mask[w];
+      }
+    }
+  }
+
+  /** @brief Whether the map holds an answering region at @p level or finer within voxels [@p lo, @p hi]. */
+  bool searchAnswerMap(std::size_t level, const Eigen::Vector3i& lo, const Eigen::Vector3i& hi) const
+  {
+    const int shift = ANSWER_MAP_SHIFTS[level];
+    const int size = 1 << shift;
+    for (int x = lo.x() >> shift; x <= (hi.x() >> shift); ++x)
+      for (int y = lo.y() >> shift; y <= (hi.y() >> shift); ++y)
+        for (int z = lo.z() >> shift; z <= (hi.z() >> shift); ++z)
+        {
+          const Eigen::Vector3i corner(x * size, y * size, z * size);
+          const std::uint64_t key = answerMapKey(corner, shift);
+          if (may_answer_[level].count(key) == 0)
+            continue;
+          if (level == ANSWER_MAP_UPPER_TILE_LEVEL && answers_throughout_.count(key) != 0)
+            return true;
+          const Eigen::Vector3i sub_lo = lo.cwiseMax(corner);
+          const Eigen::Vector3i sub_hi = hi.cwiseMin(corner + Eigen::Vector3i::Constant(size - 1));
+          if (level + 1 == ANSWER_MAP_SHIFTS.size())
+          {
+            // An 8^3 region: look at its voxels.
+            const VoxelMask& mask = answering_voxels_.at(key);
+            for (int vx = sub_lo.x(); vx <= sub_hi.x(); ++vx)
+              for (int vy = sub_lo.y(); vy <= sub_hi.y(); ++vy)
+                for (int vz = sub_lo.z(); vz <= sub_hi.z(); ++vz)
+                {
+                  const auto n = static_cast<unsigned>(((vx & 7) << 6) | ((vy & 7) << 3) | (vz & 7));
+                  if (((mask[n >> 6U] >> (n & 63U)) & 1U) != 0U)
+                    return true;
+                }
+            continue;
+          }
+          if (searchAnswerMap(level + 1, sub_lo, sub_hi))
+            return true;
+        }
+    return false;
+  }
+
   std::vector<std::uint8_t> nvdb_;
   Grid grid_;
   Eigen::AlignedBox3d domain_;
+  // The answer map, built on first use. Derived from the grid, so not compared or serialized.
+  mutable std::once_flag answer_map_once_;
+  mutable std::array<std::unordered_set<std::uint64_t>, ANSWER_MAP_SHIFTS.size()> may_answer_;
+  mutable std::unordered_set<std::uint64_t> answers_throughout_;  ///< 128^3 tiles that answer everywhere
+  using VoxelMask = std::array<std::uint64_t, 8>;
+  mutable std::unordered_map<std::uint64_t, VoxelMask> answering_voxels_;  ///< Per 8^3 region: which voxels answer
+  mutable bool answers_everywhere_{ false };
 };
 
 /** @brief Sample a batched distance function on the regular lattice spanning the domain. */
@@ -792,6 +995,54 @@ void SignedDistanceField::discretize() const
   if (!distances_.empty())
     return;  // already discretized
   distances_ = sampleGrid(sampler_, domain_, dimensions_);
+}
+
+double SignedDistanceField::getDistanceLowerBound(const Eigen::Vector3d& point, bool* answered) const
+{
+  bool answers{ false };
+  double bound = -std::numeric_limits<double>::infinity();
+  if (sparse_ != nullptr)
+  {
+    bound = sparse_->lowerBound(point, interpolation_, answers);
+  }
+  else if (!levels_.empty())
+  {
+    // As querySparse: the first level with an unsaturated read answers. A level saturated outside says
+    // the surface is at least that far; one saturated inside or without data says nothing.
+    for (const auto& level : levels_)
+    {
+      bool level_answers{ false };
+      const double level_bound = level->sparse_->lowerBound(point, interpolation_, level_answers);
+      if (level_answers && (&level == &levels_.back() || !level->sparse_->saturated(level_bound)))
+      {
+        bound = level_bound;
+        answers = true;
+        break;
+      }
+      if (!level_answers && level_bound > 0.0)
+        bound = std::max(bound, level_bound);
+    }
+  }
+  else if (domain_.contains(point))
+  {
+    bound = getDistance(point);
+    answers = std::isfinite(bound);
+    if (!answers)
+      bound = -std::numeric_limits<double>::infinity();
+  }
+  if (answered != nullptr)
+    *answered = answers;
+  return bound;
+}
+
+bool SignedDistanceField::mayAnswerIn(const Eigen::AlignedBox3d& box) const
+{
+  if (sparse_ != nullptr)
+    return sparse_->mayAnswerIn(box);
+  if (!levels_.empty())
+    return std::any_of(
+        levels_.begin(), levels_.end(), [&box](const ConstPtr& level) { return level->mayAnswerIn(box); });
+  return !box.isEmpty() && box.intersects(domain_);
 }
 
 double SignedDistanceField::getDistance(const Eigen::Vector3d& point) const

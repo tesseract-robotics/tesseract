@@ -36,8 +36,8 @@ namespace tesseract::collision::bullet_internal
  * btManifoldResult::m_closestPointDistanceThreshold, so separated contacts inside the collision
  * margin are never reported; Tesseract's margin-based consumers (TrajOpt costs, contact gates)
  * need them. Boxes, spheres, capsules, cylinders and cones are collided with the field through the
- * backend-neutral implicit solver. Other polyhedra fall back to sampling the field at their
- * vertices, with the acceptance band widened by the pair's contact distance threshold.
+ * backend-neutral implicit solver; convex meshes and mesh triangles by their faces
+ * (@ref collideTrianglesSDF), so a field surface touching a face between its vertices is found.
  */
 class TesseractConvexSdfAlgorithm : public btActivatingCollisionAlgorithm
 {

@@ -121,6 +121,10 @@ See the @ref box_box_example "Box-Box Collision Example" for a complete walkthro
 - Setting object transforms
 - Performing collision checks at different distances
 
+See the @ref convex_mesh_sdf_example "Convex Mesh vs Signed Distance Field Example" for checking meshes against a
+signed distance field: why every point of a mesh's faces is checked, not only its vertices, and how narrow-band fields
+answer.
+
 @section collision_next_steps Next Steps
 
 - @ref scene_graph — Understand how links relate to the scene graph

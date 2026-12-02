@@ -229,6 +229,25 @@ public:
   double getDistance(const Eigen::Vector3d& point) const;
 
   /**
+   * @brief Where @ref getDistance answers (inside the domain), that distance, with @p answered set. Where
+   * it does not, how near the surface may be: at least the band clamp where a sparse field's read is
+   * saturated outside the surface, and -infinity where the field has no data or the point is outside
+   * the domain. Collision checks use it to tell "far" from "unknown".
+   */
+  double getDistanceLowerBound(const Eigen::Vector3d& point, bool* answered = nullptr) const;
+
+  /**
+   * @brief Whether @ref getDistance might be finite at some point of @p box (local frame) inside the
+   * domain.
+   * @details False only if it is +infinity throughout: where a sparse field has no data, or only values
+   * saturated at its band clamp outside the surface, for every voxel a read there would use. A dense or
+   * function-backed field answers throughout its domain. For a sparse field this is a lookup in a coarse
+   * map of where the grid holds such data, built on first use. Collision checks use it to skip whole
+   * regions in one step.
+   */
+  bool mayAnswerIn(const Eigen::AlignedBox3d& box) const;
+
+  /**
    * @brief Get the gradient of the signed distance at a point in the field's local frame.
    * @details Grid-backed and sparse fields return the exact gradient of their interpolant (see
    * @ref setInterpolation); a function-backed field takes central differences of its sampler. Not normalized.
