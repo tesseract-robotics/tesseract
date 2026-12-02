@@ -155,7 +155,7 @@ void TesseractConvexSdfAlgorithm::processCollision(const btCollisionObjectWrappe
   }
   else if (const auto* hull = dynamic_cast<const TesseractConvexHullShape*>(convex))
   {
-    contacts = collideTrianglesSDF(*hull->triangles,
+    contacts = collideTrianglesSDF(hull->triangles->get(),
                                    convertBtToEigen(convex_transform),
                                    static_cast<const TesseractSdfCollisionShape&>(sdf_shape).getField(),
                                    convertBtToEigen(sdf_transform),

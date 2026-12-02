@@ -24,6 +24,7 @@
 #include <array>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <vector>
 
 #include <tesseract/common/eigen_types.h>
@@ -31,6 +32,7 @@
 namespace tesseract::geometry
 {
 class Geometry;
+class PolygonMesh;  // NOLINT(bugprone-forward-declaration-namespace)
 class SignedDistanceField;
 }  // namespace tesseract::geometry
 
@@ -133,6 +135,44 @@ struct SDFTriangleTree
  */
 SDFTriangleTree makeSDFTriangleTree(std::shared_ptr<const tesseract::common::VectorVector3d> vertices,
                                     std::vector<std::array<int, 3>> triangles);
+
+/**
+ * @brief A mesh's @ref SDFTriangleTree, built on first use and kept. Thread-safe.
+ *
+ * Contact managers build their shapes whenever an environment changes. Keeping one of these beside a
+ * mesh shape, rather than the tree itself, means only meshes actually checked against a signed distance
+ * field pay to build one.
+ */
+class LazySDFTriangleTree
+{
+public:
+  /** @throws std::invalid_argument If @p mesh is null */
+  explicit LazySDFTriangleTree(std::shared_ptr<const tesseract::geometry::PolygonMesh> mesh);
+
+  /** @brief The mesh's tree, built by the first call */
+  const SDFTriangleTree& get() const;
+
+private:
+  std::shared_ptr<const tesseract::geometry::PolygonMesh> mesh_;
+  mutable std::once_flag built_;
+  mutable std::unique_ptr<const SDFTriangleTree> tree_;
+};
+
+/**
+ * @brief Hands out one @ref LazySDFTriangleTree per mesh geometry (by UUID) while any holder lives, so every
+ * contact manager and backend checking the same mesh shares one tree. Backends fetch it when they build a
+ * shape, never during a check. Thread-safe.
+ */
+class SDFTriangleTreeCache
+{
+public:
+  /**
+   * @brief The tree holder for @p mesh, created on the first request. A mesh with a nil UUID gets its own.
+   * @throws std::invalid_argument If @p mesh is null
+   */
+  static std::shared_ptr<const LazySDFTriangleTree>
+  get(const std::shared_ptr<const tesseract::geometry::PolygonMesh>& mesh);
+};
 
 /**
  * @brief Find contacts between the surface of a triangle mesh (a convex hull or any mesh) and a signed

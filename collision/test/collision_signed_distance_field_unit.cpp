@@ -35,6 +35,7 @@ TESSERACT_COMMON_IGNORE_WARNINGS_POP
 #include <tesseract/collision/bullet/bullet_collision_shape_cache.h>
 #include <tesseract/collision/bullet/tesseract_sdf_collision_shape.h>
 #include <tesseract/collision/fcl/fcl_discrete_managers.h>
+#include <tesseract/collision/fcl/fcl_utils.h>
 #include <tesseract/collision/implicit_sdf_collision_solver.h>
 #include <tesseract/collision/common.h>
 #include <tesseract/geometry/geometries.h>
@@ -1411,9 +1412,39 @@ TEST(TesseractCollisionSignedDistanceFieldUnit, BulletConvexMeshKeepsItsTriangle
   ASSERT_NE(shape, nullptr);
   const auto* hull = dynamic_cast<const bullet_internal::TesseractConvexHullShape*>(shape->top_level.get());
   ASSERT_NE(hull, nullptr);
-  ASSERT_NE(hull->triangles, nullptr);
-  EXPECT_EQ(hull->triangles->triangles.size(), 12U);  // 6 quads
+  EXPECT_EQ(hull->triangles->get().triangles.size(), 12U);      // 6 quads
+  EXPECT_EQ(&hull->triangles->get(), &hull->triangles->get());  // built once
   EXPECT_EQ(hull->getNumPoints(), 8);
+}
+
+TEST(TesseractCollisionSignedDistanceFieldUnit, MeshesShareOneLazyTreeAcrossBackends)  // NOLINT
+{
+  // One tree per mesh, built on first use, shared by Bullet, FCL and their clones; other shapes have none.
+  using tesseract::collision::fcl_internal::CollisionObjectWrapper;
+  const auto slab = makeSlab(true);
+  const tesseract::common::VectorIsometry3d poses{ Eigen::Isometry3d::Identity(), Eigen::Isometry3d::Identity() };
+  const CollisionObjectWrapper cow(tesseract::common::LinkId("slab"),
+                                   0,
+                                   CollisionShapesConst{ slab, std::make_shared<tesseract::geometry::Sphere>(0.1) },
+                                   poses);
+  ASSERT_NE(cow.getSDFTriangles(0), nullptr);
+  EXPECT_EQ(cow.getSDFTriangles(1), nullptr);
+  EXPECT_EQ(cow.clone()->getSDFTriangles(0), cow.getSDFTriangles(0));
+
+  const auto shape = bullet_internal::createShapePrimitive(slab);
+  ASSERT_NE(shape, nullptr);
+  const auto* hull = dynamic_cast<const bullet_internal::TesseractConvexHullShape*>(shape->top_level.get());
+  ASSERT_NE(hull, nullptr);
+  EXPECT_EQ(hull->triangles.get(), cow.getSDFTriangles(0));
+  EXPECT_EQ(cow.getSDFTriangles(0)->get().triangles.size(), 12U);  // 6 quads
+
+  // A copy of the mesh with a nil UUID cannot be told apart from others, so it gets its own tree.
+  auto anonymous = std::make_shared<tesseract::geometry::ConvexMesh>(
+      *std::static_pointer_cast<const tesseract::geometry::ConvexMesh>(slab));
+  anonymous->setUUID(boost::uuids::uuid{});
+  EXPECT_NE(SDFTriangleTreeCache::get(anonymous).get(), cow.getSDFTriangles(0));
+  EXPECT_THROW(SDFTriangleTreeCache::get(nullptr), std::invalid_argument);  // NOLINT
+  EXPECT_THROW(LazySDFTriangleTree(nullptr), std::invalid_argument);        // NOLINT
 }
 
 TEST(TesseractCollisionSignedDistanceFieldUnit, BulletFacesFollowTheRequest)  // NOLINT

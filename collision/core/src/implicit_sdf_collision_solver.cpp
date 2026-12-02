@@ -21,11 +21,16 @@
 #include <tesseract/geometry/geometries.h>
 #include <tesseract/geometry/impl/signed_distance_field.h>
 
+#include <boost/uuid/uuid.hpp>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <functional>
+#include <iterator>
 #include <limits>
+#include <map>
+#include <mutex>
 #include <stdexcept>
 #include <utility>
 
@@ -619,6 +624,46 @@ SDFTriangleTree makeSDFTriangleTree(std::shared_ptr<const tesseract::common::Vec
   };
   if (!tree.triangles.empty())
     build(0, static_cast<int>(tree.triangles.size()));
+  return tree;
+}
+
+LazySDFTriangleTree::LazySDFTriangleTree(std::shared_ptr<const tesseract::geometry::PolygonMesh> mesh)
+  : mesh_(std::move(mesh))
+{
+  if (mesh_ == nullptr)
+    throw std::invalid_argument("LazySDFTriangleTree: the mesh is null");
+}
+
+const SDFTriangleTree& LazySDFTriangleTree::get() const
+{
+  std::call_once(built_, [this] {
+    tree_ = std::make_unique<const SDFTriangleTree>(
+        makeSDFTriangleTree(mesh_->getVertices(), triangulateFaces(*mesh_->getFaces())));
+  });
+  return *tree_;
+}
+
+std::shared_ptr<const LazySDFTriangleTree>
+SDFTriangleTreeCache::get(const std::shared_ptr<const tesseract::geometry::PolygonMesh>& mesh)
+{
+  if (mesh == nullptr)
+    throw std::invalid_argument("SDFTriangleTreeCache: the mesh is null");
+  if (mesh->getUUID().is_nil())
+    return std::make_shared<const LazySDFTriangleTree>(mesh);
+
+  static std::mutex mutex;
+  static std::map<boost::uuids::uuid, std::weak_ptr<const LazySDFTriangleTree>> cache;
+  const std::scoped_lock lock(mutex);
+  std::weak_ptr<const LazySDFTriangleTree>& entry = cache[mesh->getUUID()];
+  std::shared_ptr<const LazySDFTriangleTree> tree = entry.lock();
+  if (tree != nullptr)
+    return tree;
+
+  tree = std::make_shared<const LazySDFTriangleTree>(mesh);
+  entry = tree;
+  // Drop entries whose meshes are gone, so the map tracks the live meshes rather than every one seen.
+  for (auto it = cache.begin(); it != cache.end();)
+    it = it->second.expired() ? cache.erase(it) : std::next(it);
   return tree;
 }
 

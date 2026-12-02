@@ -162,8 +162,10 @@ class TesseractConvexHullShape : public btConvexHullShape
 public:
   BT_DECLARE_ALIGNED_ALLOCATOR();
 
+  explicit TesseractConvexHullShape(const std::shared_ptr<const tesseract::geometry::ConvexMesh>& mesh);
+
   /** @brief The mesh's triangles, in the shape's frame, as the signed distance field check searches them */
-  std::shared_ptr<const SDFTriangleTree> triangles;
+  std::shared_ptr<const LazySDFTriangleTree> triangles;
 };
 
 /** @brief This is a casted collision shape used for checking if an object is collision free between two transforms */
