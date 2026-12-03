@@ -1354,6 +1354,15 @@ TEST(TesseractGeometryUnit, SignedDistanceFieldDistanceLowerBound)  // NOLINT
   EXPECT_FALSE(answered);
   EXPECT_EQ(dense->getDistanceLowerBound(near), dense->getDistance(near));  // the flag is optional
 
+  // A function-backed field with no answer at a point bounds nothing there.
+  const SignedDistanceField silent(Eigen::AlignedBox3d(Eigen::Vector3d::Constant(-0.5), Eigen::Vector3d::Constant(0.5)),
+                                   Eigen::Vector3i::Constant(21),
+                                   [](const std::vector<Eigen::Vector3d>& points) {
+                                     return std::vector<double>(points.size(), std::numeric_limits<double>::infinity());
+                                   });
+  EXPECT_EQ(silent.getDistanceLowerBound(near, &answered), -inf);
+  EXPECT_FALSE(answered);
+
   // A saturated band, clamped at 0.1: a read at the clamp outside is no answer, but it bounds the
   // distance (at least the clamp); at the clamp inside it is a contact, as read.
   const std::vector<std::uint8_t> clamped_grid =

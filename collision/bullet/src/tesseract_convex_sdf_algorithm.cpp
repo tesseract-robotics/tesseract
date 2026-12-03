@@ -29,6 +29,7 @@ TESSERACT_COMMON_IGNORE_WARNINGS_PUSH
 #include <BulletCollision/CollisionShapes/btSphereShape.h>
 #include <BulletCollision/CollisionShapes/btTriangleShape.h>
 #include <algorithm>
+#include <cassert>
 #include <cstdint>
 #include <limits>
 #include <memory>
@@ -102,8 +103,7 @@ ImplicitSDFShape makeBulletConvexShape(const btConvexShape& shape, const btTrans
 ImplicitSDFCollisionConfig facesConfig(ImplicitSDFCollisionConfig config, const btCollisionObjectWrapper& wrapper)
 {
   const auto* cdata = static_cast<const ContactTestData*>(wrapper.getCollisionObject()->getUserPointer());
-  if (cdata == nullptr)
-    return config;
+  assert(cdata != nullptr);  // every manager sets it before checking
   if (cdata->req.type == ContactTestType::FIRST || cdata->req.type == ContactTestType::CLOSEST)
     config.max_contacts = 1;
   else if (cdata->req.contact_limit > 0)
