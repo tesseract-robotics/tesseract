@@ -35,13 +35,15 @@ RemoveLinkCommand::RemoveLinkCommand(common::LinkId link_id)
 
 const common::LinkId& RemoveLinkCommand::getLinkId() const { return link_id_; }
 
-bool RemoveLinkCommand::operator==(const RemoveLinkCommand& rhs) const
+bool RemoveLinkCommand::operator==(const Command& rhs) const
 {
+  // checks type_
+  if (!Command::operator==(rhs))
+    return false;
+  const auto& other = static_cast<const RemoveLinkCommand&>(rhs);
   bool equal = true;
-  equal &= Command::operator==(rhs);
-  equal &= link_id_ == rhs.link_id_;
+  equal &= link_id_ == other.link_id_;
   return equal;
 }
-bool RemoveLinkCommand::operator!=(const RemoveLinkCommand& rhs) const { return !operator==(rhs); }
 
 }  // namespace tesseract::environment

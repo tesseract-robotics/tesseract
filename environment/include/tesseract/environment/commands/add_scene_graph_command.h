@@ -76,8 +76,7 @@ public:
   const std::shared_ptr<const tesseract::scene_graph::Joint>& getJoint() const;
   const std::string& getPrefix() const;
 
-  bool operator==(const AddSceneGraphCommand& rhs) const;
-  bool operator!=(const AddSceneGraphCommand& rhs) const;
+  bool operator==(const Command& rhs) const override;
 
 private:
   std::shared_ptr<const tesseract::scene_graph::SceneGraph> scene_graph_;

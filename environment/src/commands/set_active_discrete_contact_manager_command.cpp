@@ -41,16 +41,15 @@ SetActiveDiscreteContactManagerCommand::SetActiveDiscreteContactManagerCommand(s
 
 const std::string& SetActiveDiscreteContactManagerCommand::getName() const { return active_contact_manager_; }
 
-bool SetActiveDiscreteContactManagerCommand::operator==(const SetActiveDiscreteContactManagerCommand& rhs) const
+bool SetActiveDiscreteContactManagerCommand::operator==(const Command& rhs) const
 {
+  // checks type_
+  if (!Command::operator==(rhs))
+    return false;
+  const auto& other = static_cast<const SetActiveDiscreteContactManagerCommand&>(rhs);
   bool equal = true;
-  equal &= Command::operator==(rhs);
-  equal &= active_contact_manager_ == rhs.active_contact_manager_;
+  equal &= active_contact_manager_ == other.active_contact_manager_;
   return equal;
-}
-bool SetActiveDiscreteContactManagerCommand::operator!=(const SetActiveDiscreteContactManagerCommand& rhs) const
-{
-  return !operator==(rhs);
 }
 
 }  // namespace tesseract::environment

@@ -53,8 +53,7 @@ public:
 
   const tesseract::common::ContactManagersPluginInfo& getContactManagersPluginInfo() const;
 
-  bool operator==(const AddContactManagersPluginInfoCommand& rhs) const;
-  bool operator!=(const AddContactManagersPluginInfoCommand& rhs) const;
+  bool operator==(const Command& rhs) const override;
 
 private:
   tesseract::common::ContactManagersPluginInfo contact_managers_plugin_info_;

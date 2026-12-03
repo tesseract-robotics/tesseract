@@ -39,16 +39,15 @@ const tesseract::srdf::KinematicsInformation& AddKinematicsInformationCommand::g
   return kinematics_information_;
 }
 
-bool AddKinematicsInformationCommand::operator==(const AddKinematicsInformationCommand& rhs) const
+bool AddKinematicsInformationCommand::operator==(const Command& rhs) const
 {
+  // checks type_
+  if (!Command::operator==(rhs))
+    return false;
+  const auto& other = static_cast<const AddKinematicsInformationCommand&>(rhs);
   bool equal = true;
-  equal &= Command::operator==(rhs);
-  equal &= kinematics_information_ == rhs.kinematics_information_;
+  equal &= kinematics_information_ == other.kinematics_information_;
   return equal;
-}
-bool AddKinematicsInformationCommand::operator!=(const AddKinematicsInformationCommand& rhs) const
-{
-  return !operator==(rhs);
 }
 
 }  // namespace tesseract::environment

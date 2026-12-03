@@ -38,13 +38,15 @@ MoveLinkCommand::MoveLinkCommand(const tesseract::scene_graph::Joint& joint)
 
 const tesseract::scene_graph::Joint::ConstPtr& MoveLinkCommand::getJoint() const { return joint_; }
 
-bool MoveLinkCommand::operator==(const MoveLinkCommand& rhs) const
+bool MoveLinkCommand::operator==(const Command& rhs) const
 {
+  // checks type_
+  if (!Command::operator==(rhs))
+    return false;
+  const auto& other = static_cast<const MoveLinkCommand&>(rhs);
   bool equal = true;
-  equal &= Command::operator==(rhs);
-  equal &= tesseract::common::pointersEqual(joint_, rhs.joint_);
+  equal &= tesseract::common::pointersEqual(joint_, other.joint_);
   return equal;
 }
-bool MoveLinkCommand::operator!=(const MoveLinkCommand& rhs) const { return !operator==(rhs); }
 
 }  // namespace tesseract::environment

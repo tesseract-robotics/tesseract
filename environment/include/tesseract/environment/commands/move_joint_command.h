@@ -59,8 +59,7 @@ public:
   const common::JointId& getJointId() const;
   const common::LinkId& getParentLink() const;
 
-  bool operator==(const MoveJointCommand& rhs) const;
-  bool operator!=(const MoveJointCommand& rhs) const;
+  bool operator==(const Command& rhs) const override;
 
 private:
   common::JointId joint_id_;

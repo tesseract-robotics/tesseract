@@ -44,16 +44,15 @@ AddContactManagersPluginInfoCommand::getContactManagersPluginInfo() const
   return contact_managers_plugin_info_;
 }
 
-bool AddContactManagersPluginInfoCommand::operator==(const AddContactManagersPluginInfoCommand& rhs) const
+bool AddContactManagersPluginInfoCommand::operator==(const Command& rhs) const
 {
+  // checks type_
+  if (!Command::operator==(rhs))
+    return false;
+  const auto& other = static_cast<const AddContactManagersPluginInfoCommand&>(rhs);
   bool equal = true;
-  equal &= Command::operator==(rhs);
-  equal &= contact_managers_plugin_info_ == rhs.contact_managers_plugin_info_;
+  equal &= contact_managers_plugin_info_ == other.contact_managers_plugin_info_;
   return equal;
-}
-bool AddContactManagersPluginInfoCommand::operator!=(const AddContactManagersPluginInfoCommand& rhs) const
-{
-  return !operator==(rhs);
 }
 
 }  // namespace tesseract::environment

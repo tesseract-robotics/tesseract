@@ -51,21 +51,20 @@ ChangeJointPositionLimitsCommand::getLimits() const
   return limits_;
 }
 
-bool ChangeJointPositionLimitsCommand::operator==(const ChangeJointPositionLimitsCommand& rhs) const
+bool ChangeJointPositionLimitsCommand::operator==(const Command& rhs) const
 {
+  // checks type_
+  if (!Command::operator==(rhs))
+    return false;
+  const auto& other = static_cast<const ChangeJointPositionLimitsCommand&>(rhs);
   auto fn = [](const std::pair<double, double>& p1, const std::pair<double, double>& p2) {
     return tesseract::common::almostEqualRelativeAndAbs(p1.first, p2.first) &&
            tesseract::common::almostEqualRelativeAndAbs(p1.second, p2.second);
   };
   bool equal = true;
-  equal &= Command::operator==(rhs);
   equal &= tesseract::common::isIdenticalMap<std::unordered_map<common::JointId, std::pair<double, double>>,
-                                             std::pair<double, double>>(limits_, rhs.limits_, fn);
+                                             std::pair<double, double>>(limits_, other.limits_, fn);
   return equal;
-}
-bool ChangeJointPositionLimitsCommand::operator!=(const ChangeJointPositionLimitsCommand& rhs) const
-{
-  return !operator==(rhs);
 }
 
 }  // namespace tesseract::environment

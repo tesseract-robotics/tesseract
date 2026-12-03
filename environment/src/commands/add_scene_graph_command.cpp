@@ -58,15 +58,17 @@ const std::shared_ptr<const tesseract::scene_graph::SceneGraph>& AddSceneGraphCo
 const std::shared_ptr<const tesseract::scene_graph::Joint>& AddSceneGraphCommand::getJoint() const { return joint_; }
 const std::string& AddSceneGraphCommand::getPrefix() const { return prefix_; }
 
-bool AddSceneGraphCommand::operator==(const AddSceneGraphCommand& rhs) const
+bool AddSceneGraphCommand::operator==(const Command& rhs) const
 {
+  // checks type_
+  if (!Command::operator==(rhs))
+    return false;
+  const auto& other = static_cast<const AddSceneGraphCommand&>(rhs);
   bool equal = true;
-  equal &= Command::operator==(rhs);
-  equal &= tesseract::common::pointersEqual(scene_graph_, rhs.scene_graph_);
-  equal &= tesseract::common::pointersEqual(joint_, rhs.joint_);
-  equal &= prefix_ == rhs.prefix_;
+  equal &= tesseract::common::pointersEqual(scene_graph_, other.scene_graph_);
+  equal &= tesseract::common::pointersEqual(joint_, other.joint_);
+  equal &= prefix_ == other.prefix_;
   return equal;
 }
-bool AddSceneGraphCommand::operator!=(const AddSceneGraphCommand& rhs) const { return !operator==(rhs); }
 
 }  // namespace tesseract::environment

@@ -58,8 +58,7 @@ public:
   ModifyAllowedCollisionsType getModifyType() const;
   const tesseract::common::AllowedCollisionMatrix& getAllowedCollisionMatrix() const;
 
-  bool operator==(const ModifyAllowedCollisionsCommand& rhs) const;
-  bool operator!=(const ModifyAllowedCollisionsCommand& rhs) const;
+  bool operator==(const Command& rhs) const override;
 
 private:
   ModifyAllowedCollisionsType type_{ ModifyAllowedCollisionsType::ADD };

@@ -94,8 +94,7 @@ public:
   const std::shared_ptr<const tesseract::scene_graph::Joint>& getJoint() const;
   bool replaceAllowed() const;
 
-  bool operator==(const AddLinkCommand& rhs) const;
-  bool operator!=(const AddLinkCommand& rhs) const;
+  bool operator==(const Command& rhs) const override;
 
 private:
   std::shared_ptr<const tesseract::scene_graph::Link> link_;

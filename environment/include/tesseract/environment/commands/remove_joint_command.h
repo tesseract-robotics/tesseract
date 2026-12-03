@@ -57,8 +57,7 @@ public:
 
   const common::JointId& getJointId() const;
 
-  bool operator==(const RemoveJointCommand& rhs) const;
-  bool operator!=(const RemoveJointCommand& rhs) const;
+  bool operator==(const Command& rhs) const override;
 
 private:
   common::JointId joint_id_;

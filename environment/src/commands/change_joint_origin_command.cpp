@@ -37,14 +37,16 @@ ChangeJointOriginCommand::ChangeJointOriginCommand(common::JointId joint_id, con
 const common::JointId& ChangeJointOriginCommand::getJointId() const { return joint_id_; }
 const Eigen::Isometry3d& ChangeJointOriginCommand::getOrigin() const { return origin_; }
 
-bool ChangeJointOriginCommand::operator==(const ChangeJointOriginCommand& rhs) const
+bool ChangeJointOriginCommand::operator==(const Command& rhs) const
 {
+  // checks type_
+  if (!Command::operator==(rhs))
+    return false;
+  const auto& other = static_cast<const ChangeJointOriginCommand&>(rhs);
   bool equal = true;
-  equal &= Command::operator==(rhs);
-  equal &= origin_.isApprox(rhs.origin_, 1e-5);
-  equal &= joint_id_ == rhs.joint_id_;
+  equal &= origin_.isApprox(other.origin_, 1e-5);
+  equal &= joint_id_ == other.joint_id_;
   return equal;
 }
-bool ChangeJointOriginCommand::operator!=(const ChangeJointOriginCommand& rhs) const { return !operator==(rhs); }
 
 }  // namespace tesseract::environment
