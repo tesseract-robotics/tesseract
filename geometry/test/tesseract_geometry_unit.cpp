@@ -18,6 +18,9 @@ extern "C" {
 #include <tinyvdb_nanovdb.h>
 #include <tinyvdb_sparse_tree.h>
 }
+#define PNANOVDB_C
+#define PNANOVDB_BUF_BOUNDS_CHECK
+#include <third_party/nanovdb/PNanoVDB.h>
 TESSERACT_COMMON_IGNORE_WARNINGS_POP
 
 #include <tesseract/geometry/geometries.h>
@@ -1084,6 +1087,59 @@ std::vector<std::uint8_t> withGridClass(std::vector<std::uint8_t> grid, std::uin
   return grid;
 }
 
+/** @brief Tree level of a NanoVDB tile: a node's slot holding one value instead of a child */
+enum class TileLevel : std::uint8_t
+{
+  LOWER,  ///< In a lower node, over a leaf's 8^3 voxels
+  UPPER,  ///< In an upper node, over a lower node's 128^3 voxels
+  ROOT    ///< In the root, over an upper node's 4096^3 voxels
+};
+
+/**
+ * @brief @p grid with the node holding voxel @p ijk at @p level replaced by an active tile of @p value, as
+ * OpenVDB-based tools store constant regions. The replaced node stays in the buffer, unreferenced.
+ */
+std::vector<std::uint8_t>
+withTile(std::vector<std::uint8_t> grid, const Eigen::Vector3i& ijk, TileLevel level, float value)
+{
+  const std::ptrdiff_t offset = gridHeaderOffset(grid);
+  std::vector<std::uint32_t> words((grid.size() - static_cast<std::size_t>(offset) + 3) / 4);
+  std::memcpy(words.data(), grid.data() + offset, grid.size() - static_cast<std::size_t>(offset));
+  const pnanovdb_buf_t buf = pnanovdb_make_buf(words.data(), words.size());
+  const pnanovdb_grid_type_t type = PNANOVDB_GRID_TYPE_FLOAT;
+  const pnanovdb_root_handle_t root =
+      pnanovdb_tree_get_root(buf, pnanovdb_grid_get_tree(buf, pnanovdb_grid_handle_t{ pnanovdb_address_null() }));
+  const pnanovdb_coord_t c{ ijk.x(), ijk.y(), ijk.z() };
+  const pnanovdb_root_tile_handle_t tile = pnanovdb_root_find_tile(type, buf, root, &c);
+  if (level == TileLevel::ROOT)
+  {
+    pnanovdb_root_tile_set_child(buf, tile, 0);
+    pnanovdb_root_tile_set_state(buf, tile, 1);
+    pnanovdb_write_float(buf, pnanovdb_root_tile_get_value_address(type, buf, tile), value);
+  }
+  else
+  {
+    const pnanovdb_upper_handle_t upper = pnanovdb_root_get_child(type, buf, root, tile);
+    const pnanovdb_uint32_t n = pnanovdb_upper_coord_to_offset(&c);
+    if (level == TileLevel::UPPER)
+    {
+      pnanovdb_upper_set_child_mask(buf, upper, n, PNANOVDB_FALSE);
+      pnanovdb_upper_set_value_mask(buf, upper, n, PNANOVDB_TRUE);
+      pnanovdb_write_float(buf, pnanovdb_upper_get_table_address(type, buf, upper, n), value);
+    }
+    else
+    {
+      const pnanovdb_lower_handle_t lower = pnanovdb_upper_get_child(type, buf, upper, n);
+      const pnanovdb_uint32_t m = pnanovdb_lower_coord_to_offset(&c);
+      pnanovdb_lower_set_child_mask(buf, lower, m, PNANOVDB_FALSE);
+      pnanovdb_lower_set_value_mask(buf, lower, m, PNANOVDB_TRUE);
+      pnanovdb_write_float(buf, pnanovdb_lower_get_table_address(type, buf, lower, m), value);
+    }
+  }
+  std::memcpy(grid.data() + offset, words.data(), grid.size() - static_cast<std::size_t>(offset));
+  return grid;
+}
+
 /** @brief @p grid renamed @p name (GridData offset 40, 256 bytes). */
 std::vector<std::uint8_t> withGridName(std::vector<std::uint8_t> grid, const std::string& name)
 {
@@ -1449,6 +1505,26 @@ TEST(TesseractGeometryUnit, SignedDistanceFieldMayAnswerIn)  // NOLINT
   EXPECT_FALSE(clamped.mayAnswerIn(box(Eigen::Vector3d(3, 0, 0), 0.5)));            // outside the domain
   EXPECT_FALSE(clamped.mayAnswerIn(Eigen::AlignedBox3d()));                         // empty
   check_consistent(clamped);
+
+  // Tiles: a constant region stored as one value in a lower, upper or root node. One inside (-0.05)
+  // over the corner past the band (voxel (-9, -9, -9)) makes it answer there; a root tile answers
+  // everywhere, as its region is too large to map.
+  const std::vector<std::uint8_t> clamped_grid =
+      makeNanoVDBGrid([](const Eigen::Vector3d& p) { return std::clamp(SPHERE(p), -0.1, 0.1); },
+                      Eigen::Vector3d::Zero(),
+                      voxel,
+                      Eigen::Vector3i::Constant(-10),
+                      Eigen::Vector3i::Constant(10));
+  const Eigen::Vector3d corner(-0.45, -0.45, -0.45);
+  const Eigen::Vector3d far_corner(0.45, 0.45, 0.45);
+  EXPECT_FALSE(clamped.mayAnswerIn(box(corner, 0.02)));
+  for (const TileLevel level : { TileLevel::LOWER, TileLevel::UPPER, TileLevel::ROOT })
+  {
+    const SignedDistanceField tiled(withTile(clamped_grid, Eigen::Vector3i::Constant(-9), level, -0.05F), 0.1);
+    EXPECT_TRUE(tiled.mayAnswerIn(box(corner, 0.02))) << static_cast<int>(level);
+    EXPECT_EQ(tiled.mayAnswerIn(box(far_corner, 0.02)), level == TileLevel::ROOT) << static_cast<int>(level);
+    check_consistent(tiled);
+  }
 
   // A band with no data deep inside: there it cannot answer either.
   const std::vector<std::uint8_t> band =
