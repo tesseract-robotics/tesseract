@@ -463,28 +463,23 @@ TEST(TesseractURDFUnit, parse_urdf_planar_joint)  // NOLINT
   }
 
   {  // URDF joint names are unique, also when a planar joint is expanded into generated joints
+    const auto joint_xml = [](const std::string& type, const std::string& parent, const std::string& child) {
+      std::string xml = R"(<joint name="j" type=")";
+      xml += type;
+      xml += R"("><parent link=")";
+      xml += parent;
+      xml += R"("/><child link=")";
+      xml += child;
+      xml += R"("/><axis xyz="0 0 1"/><limit lower="-1" upper="1" effort="1" velocity="1"/></joint>)";
+      return xml;
+    };
     for (const auto& [first, second] : { std::pair<std::string, std::string>{ "planar", "fixed" },
                                          std::pair<std::string, std::string>{ "fixed", "planar" } })
     {
-      std::string str = R"(<robot name="test" tesseract:make_convex="true">
-             <joint name="j" type=")" +
-                        first + R"(">
-               <parent link="a"/>
-               <child link="b"/>
-               <axis xyz="0 0 1"/>
-               <limit lower="-1" upper="1" effort="1" velocity="1"/>
-             </joint>
-             <joint name="j" type=")" +
-                        second + R"(">
-               <parent link="b"/>
-               <child link="c"/>
-               <axis xyz="0 0 1"/>
-               <limit lower="-1" upper="1" effort="1" velocity="1"/>
-             </joint>
-             <link name="a"/>
-             <link name="b"/>
-             <link name="c"/>
-           </robot>)";
+      std::string str = R"(<robot name="test" tesseract:make_convex="true">)";
+      str += joint_xml(first, "a", "b");
+      str += joint_xml(second, "b", "c");
+      str += R"(<link name="a"/><link name="b"/><link name="c"/></robot>)";
       EXPECT_ANY_THROW(tesseract::urdf::parseURDFString(str, resource_locator));  // NOLINT
     }
   }
