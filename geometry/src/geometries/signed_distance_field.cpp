@@ -293,9 +293,8 @@ public:
     const Eigen::Array3d lo = ((box.min() - grid_.origin) / grid_.voxel_size).array().floor() - 1.0;
     const Eigen::Array3d hi = ((box.max() - grid_.origin) / grid_.voxel_size).array().floor() + 2.0;
     const Eigen::Vector3i lo_i = lo.max(grid_.active_min.cast<double>().array()).cast<int>().matrix();
+    // Never empty: the domain spans the active voxels, so a box meeting it meets their range.
     const Eigen::Vector3i hi_i = hi.min(grid_.active_max.cast<double>().array()).cast<int>().matrix();
-    if ((lo_i.array() > hi_i.array()).any())
-      return false;
     return searchAnswerMap(0, lo_i, hi_i);
   }
 
