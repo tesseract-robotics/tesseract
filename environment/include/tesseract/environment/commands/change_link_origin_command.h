@@ -56,8 +56,7 @@ public:
   const common::LinkId& getLinkId() const;
   const Eigen::Isometry3d& getOrigin() const;
 
-  bool operator==(const ChangeLinkOriginCommand& rhs) const;
-  bool operator!=(const ChangeLinkOriginCommand& rhs) const;
+  bool operator==(const Command& rhs) const override;
 
 private:
   common::LinkId link_id_;

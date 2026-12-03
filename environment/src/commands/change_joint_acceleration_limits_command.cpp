@@ -49,16 +49,16 @@ const std::unordered_map<common::JointId, double>& ChangeJointAccelerationLimits
   return limits_;
 }
 
-bool ChangeJointAccelerationLimitsCommand::operator==(const ChangeJointAccelerationLimitsCommand& rhs) const
+bool ChangeJointAccelerationLimitsCommand::operator==(const Command& rhs) const
 {
+  // checks type_
+  if (!Command::operator==(rhs))
+    return false;
+  const auto& other = static_cast<const ChangeJointAccelerationLimitsCommand&>(rhs);
   bool equal = true;
-  equal &= Command::operator==(rhs);
-  equal &= tesseract::common::isIdenticalMap<std::unordered_map<common::JointId, double>, double>(limits_, rhs.limits_);
+  equal &=
+      tesseract::common::isIdenticalMap<std::unordered_map<common::JointId, double>, double>(limits_, other.limits_);
   return equal;
-}
-bool ChangeJointAccelerationLimitsCommand::operator!=(const ChangeJointAccelerationLimitsCommand& rhs) const
-{
-  return !operator==(rhs);
 }
 
 }  // namespace tesseract::environment

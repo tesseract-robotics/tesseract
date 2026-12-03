@@ -59,15 +59,17 @@ const std::shared_ptr<const tesseract::scene_graph::Link>& AddLinkCommand::getLi
 const std::shared_ptr<const tesseract::scene_graph::Joint>& AddLinkCommand::getJoint() const { return joint_; }
 bool AddLinkCommand::replaceAllowed() const { return replace_allowed_; }
 
-bool AddLinkCommand::operator==(const AddLinkCommand& rhs) const
+bool AddLinkCommand::operator==(const Command& rhs) const
 {
+  // checks type_
+  if (!Command::operator==(rhs))
+    return false;
+  const auto& other = static_cast<const AddLinkCommand&>(rhs);
   bool equal = true;
-  equal &= Command::operator==(rhs);
-  equal &= tesseract::common::pointersEqual(link_, rhs.link_);
-  equal &= tesseract::common::pointersEqual(joint_, rhs.joint_);
-  equal &= replace_allowed_ == rhs.replace_allowed_;
+  equal &= tesseract::common::pointersEqual(link_, other.link_);
+  equal &= tesseract::common::pointersEqual(joint_, other.joint_);
+  equal &= replace_allowed_ == other.replace_allowed_;
   return equal;
 }
-bool AddLinkCommand::operator!=(const AddLinkCommand& rhs) const { return !operator==(rhs); }
 
 }  // namespace tesseract::environment

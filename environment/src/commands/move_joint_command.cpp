@@ -36,14 +36,16 @@ MoveJointCommand::MoveJointCommand(common::JointId joint_id, common::LinkId pare
 const common::JointId& MoveJointCommand::getJointId() const { return joint_id_; }
 const common::LinkId& MoveJointCommand::getParentLink() const { return parent_link_; }
 
-bool MoveJointCommand::operator==(const MoveJointCommand& rhs) const
+bool MoveJointCommand::operator==(const Command& rhs) const
 {
+  // checks type_
+  if (!Command::operator==(rhs))
+    return false;
+  const auto& other = static_cast<const MoveJointCommand&>(rhs);
   bool equal = true;
-  equal &= Command::operator==(rhs);
-  equal &= joint_id_ == rhs.joint_id_;
-  equal &= parent_link_ == rhs.parent_link_;
+  equal &= joint_id_ == other.joint_id_;
+  equal &= parent_link_ == other.parent_link_;
   return equal;
 }
-bool MoveJointCommand::operator!=(const MoveJointCommand& rhs) const { return !operator==(rhs); }
 
 }  // namespace tesseract::environment

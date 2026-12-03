@@ -63,8 +63,7 @@ public:
 
   const std::unordered_map<common::JointId, std::pair<double, double>>& getLimits() const;
 
-  bool operator==(const ChangeJointPositionLimitsCommand& rhs) const;
-  bool operator!=(const ChangeJointPositionLimitsCommand& rhs) const;
+  bool operator==(const Command& rhs) const override;
 
 private:
   std::unordered_map<common::JointId, std::pair<double, double>> limits_;

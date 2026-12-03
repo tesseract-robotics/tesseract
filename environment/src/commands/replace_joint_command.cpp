@@ -43,13 +43,15 @@ ReplaceJointCommand::ReplaceJointCommand(const tesseract::scene_graph::Joint& jo
 
 const tesseract::scene_graph::Joint::ConstPtr& ReplaceJointCommand::getJoint() const { return joint_; }
 
-bool ReplaceJointCommand::operator==(const ReplaceJointCommand& rhs) const
+bool ReplaceJointCommand::operator==(const Command& rhs) const
 {
+  // checks type_
+  if (!Command::operator==(rhs))
+    return false;
+  const auto& other = static_cast<const ReplaceJointCommand&>(rhs);
   bool equal = true;
-  equal &= Command::operator==(rhs);
-  equal &= tesseract::common::pointersEqual(joint_, rhs.joint_);
+  equal &= tesseract::common::pointersEqual(joint_, other.joint_);
   return equal;
 }
-bool ReplaceJointCommand::operator!=(const ReplaceJointCommand& rhs) const { return !operator==(rhs); }
 
 }  // namespace tesseract::environment

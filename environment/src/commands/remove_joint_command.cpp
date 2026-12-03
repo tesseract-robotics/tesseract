@@ -35,13 +35,15 @@ RemoveJointCommand::RemoveJointCommand(common::JointId joint_id)
 
 const common::JointId& RemoveJointCommand::getJointId() const { return joint_id_; }
 
-bool RemoveJointCommand::operator==(const RemoveJointCommand& rhs) const
+bool RemoveJointCommand::operator==(const Command& rhs) const
 {
+  // checks type_
+  if (!Command::operator==(rhs))
+    return false;
+  const auto& other = static_cast<const RemoveJointCommand&>(rhs);
   bool equal = true;
-  equal &= Command::operator==(rhs);
-  equal &= joint_id_ == rhs.joint_id_;
+  equal &= joint_id_ == other.joint_id_;
   return equal;
 }
-bool RemoveJointCommand::operator!=(const RemoveJointCommand& rhs) const { return !operator==(rhs); }
 
 }  // namespace tesseract::environment

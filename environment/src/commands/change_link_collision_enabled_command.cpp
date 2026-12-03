@@ -39,17 +39,16 @@ ChangeLinkCollisionEnabledCommand::ChangeLinkCollisionEnabledCommand(common::Lin
 const common::LinkId& ChangeLinkCollisionEnabledCommand::getLinkId() const { return link_id_; }
 bool ChangeLinkCollisionEnabledCommand::getEnabled() const { return enabled_; }
 
-bool ChangeLinkCollisionEnabledCommand::operator==(const ChangeLinkCollisionEnabledCommand& rhs) const
+bool ChangeLinkCollisionEnabledCommand::operator==(const Command& rhs) const
 {
+  // checks type_
+  if (!Command::operator==(rhs))
+    return false;
+  const auto& other = static_cast<const ChangeLinkCollisionEnabledCommand&>(rhs);
   bool equal = true;
-  equal &= Command::operator==(rhs);
-  equal &= link_id_ == rhs.link_id_;
-  equal &= enabled_ == rhs.enabled_;
+  equal &= link_id_ == other.link_id_;
+  equal &= enabled_ == other.enabled_;
   return equal;
-}
-bool ChangeLinkCollisionEnabledCommand::operator!=(const ChangeLinkCollisionEnabledCommand& rhs) const
-{
-  return !operator==(rhs);
 }
 
 }  // namespace tesseract::environment

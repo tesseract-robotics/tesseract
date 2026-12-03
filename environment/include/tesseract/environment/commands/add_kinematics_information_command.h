@@ -53,8 +53,7 @@ public:
 
   const tesseract::srdf::KinematicsInformation& getKinematicsInformation() const;
 
-  bool operator==(const AddKinematicsInformationCommand& rhs) const;
-  bool operator!=(const AddKinematicsInformationCommand& rhs) const;
+  bool operator==(const Command& rhs) const override;
 
 private:
   tesseract::srdf::KinematicsInformation kinematics_information_;

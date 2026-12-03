@@ -107,8 +107,7 @@ public:
   bool replaceAllowed() const;
   AddTrajectoryLinkCommand::Method getMethod() const;
 
-  bool operator==(const AddTrajectoryLinkCommand& rhs) const;
-  bool operator!=(const AddTrajectoryLinkCommand& rhs) const;
+  bool operator==(const Command& rhs) const override;
 
 private:
   common::LinkId link_id_;

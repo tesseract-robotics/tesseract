@@ -64,24 +64,23 @@ ChangeCollisionMarginsCommand::getCollisionMarginPairOverrideType() const
   return pair_override_type_;
 }
 
-bool ChangeCollisionMarginsCommand::operator==(const ChangeCollisionMarginsCommand& rhs) const
+bool ChangeCollisionMarginsCommand::operator==(const Command& rhs) const
 {
+  // checks type_
+  if (!Command::operator==(rhs))
+    return false;
+  const auto& other = static_cast<const ChangeCollisionMarginsCommand&>(rhs);
   bool equal = true;
-  equal &= Command::operator==(rhs);
-  equal &= default_margin_.has_value() == rhs.default_margin_.has_value();
+  equal &= default_margin_.has_value() == other.default_margin_.has_value();
   if (!equal)
     return equal;
 
-  if (default_margin_.has_value() && rhs.default_margin_.has_value())
-    equal &= tesseract::common::almostEqualRelativeAndAbs(default_margin_.value(), rhs.default_margin_.value());
+  if (default_margin_.has_value() && other.default_margin_.has_value())
+    equal &= tesseract::common::almostEqualRelativeAndAbs(default_margin_.value(), other.default_margin_.value());
 
-  equal &= pair_margins_ == rhs.pair_margins_;
-  equal &= pair_override_type_ == rhs.pair_override_type_;
+  equal &= pair_margins_ == other.pair_margins_;
+  equal &= pair_override_type_ == other.pair_override_type_;
   return equal;
-}
-bool ChangeCollisionMarginsCommand::operator!=(const ChangeCollisionMarginsCommand& rhs) const
-{
-  return !operator==(rhs);
 }
 
 }  // namespace tesseract::environment

@@ -62,8 +62,7 @@ public:
 
   const std::shared_ptr<const tesseract::scene_graph::Joint>& getJoint() const;
 
-  bool operator==(const ReplaceJointCommand& rhs) const;
-  bool operator!=(const ReplaceJointCommand& rhs) const;
+  bool operator==(const Command& rhs) const override;
 
 private:
   std::shared_ptr<const tesseract::scene_graph::Joint> joint_;

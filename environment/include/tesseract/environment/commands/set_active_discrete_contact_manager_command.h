@@ -53,8 +53,7 @@ public:
   SetActiveDiscreteContactManagerCommand(std::string active_contact_manager);
   const std::string& getName() const;
 
-  bool operator==(const SetActiveDiscreteContactManagerCommand& rhs) const;
-  bool operator!=(const SetActiveDiscreteContactManagerCommand& rhs) const;
+  bool operator==(const Command& rhs) const override;
 
 private:
   std::string active_contact_manager_;

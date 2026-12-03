@@ -39,17 +39,16 @@ const tesseract::common::AllowedCollisionMatrix& ModifyAllowedCollisionsCommand:
   return acm_;
 }
 
-bool ModifyAllowedCollisionsCommand::operator==(const ModifyAllowedCollisionsCommand& rhs) const
+bool ModifyAllowedCollisionsCommand::operator==(const Command& rhs) const
 {
+  // checks type_
+  if (!Command::operator==(rhs))
+    return false;
+  const auto& other = static_cast<const ModifyAllowedCollisionsCommand&>(rhs);
   bool equal = true;
-  equal &= Command::operator==(rhs);
-  equal &= type_ == rhs.type_;
-  equal &= acm_ == rhs.acm_;
+  equal &= type_ == other.type_;
+  equal &= acm_ == other.acm_;
   return equal;
-}
-bool ModifyAllowedCollisionsCommand::operator!=(const ModifyAllowedCollisionsCommand& rhs) const
-{
-  return !operator==(rhs);
 }
 
 }  // namespace tesseract::environment

@@ -6502,6 +6502,55 @@ TEST(TesseractEnvironmentUnit, EnvApplyModifyACMReplaceUnit)  // NOLINT
   EXPECT_EQ(acm_after->getAllAllowedCollisions().size(), 1U);
 }
 
+TEST(TesseractEnvironmentUnit, CommandPolymorphicEqualityUnit)  // NOLINT
+{
+  Link link_a("link_a");
+  Link link_b("link_b");
+
+  // Compare through the base class, as Environment does with its command history
+  {
+    const AddLinkCommand cmd_a(link_a);
+    const AddLinkCommand cmd_a_copy(link_a);
+    const AddLinkCommand cmd_b(link_b);
+    const Command& base_a = cmd_a;
+    const Command& base_a_copy = cmd_a_copy;
+    const Command& base_b = cmd_b;
+
+    EXPECT_TRUE(base_a == base_a_copy);
+    EXPECT_FALSE(base_a != base_a_copy);
+    EXPECT_FALSE(base_a == base_b);
+    EXPECT_TRUE(base_a != base_b);
+
+    // Derived and mixed comparisons use the same override
+    EXPECT_TRUE(cmd_a == cmd_a_copy);
+    EXPECT_TRUE(cmd_a != cmd_b);
+    EXPECT_TRUE(cmd_a != base_b);
+  }
+
+  // Commands of different types are never equal, in either order
+  {
+    const AddLinkCommand add_cmd(link_a);
+    const RemoveLinkCommand remove_cmd("link_a");
+    const Command& base_add = add_cmd;
+    const Command& base_remove = remove_cmd;
+
+    EXPECT_FALSE(base_add == base_remove);
+    EXPECT_FALSE(base_remove == base_add);
+    EXPECT_TRUE(base_add != base_remove);
+  }
+
+  // A command whose state is a plain value
+  {
+    const ChangeLinkVisibilityCommand visible("link_a", true);
+    const ChangeLinkVisibilityCommand hidden("link_a", false);
+    const Command& base_visible = visible;
+    const Command& base_hidden = hidden;
+
+    EXPECT_FALSE(base_visible == base_hidden);
+    EXPECT_TRUE(base_visible != base_hidden);
+  }
+}
+
 int main(int argc, char** argv)
 {
   testing::InitGoogleTest(&argc, argv);

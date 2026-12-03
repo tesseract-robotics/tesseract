@@ -38,16 +38,15 @@ RemoveAllowedCollisionLinkCommand::RemoveAllowedCollisionLinkCommand(common::Lin
 
 const common::LinkId& RemoveAllowedCollisionLinkCommand::getLinkId() const { return link_id_; }
 
-bool RemoveAllowedCollisionLinkCommand::operator==(const RemoveAllowedCollisionLinkCommand& rhs) const
+bool RemoveAllowedCollisionLinkCommand::operator==(const Command& rhs) const
 {
+  // checks type_
+  if (!Command::operator==(rhs))
+    return false;
+  const auto& other = static_cast<const RemoveAllowedCollisionLinkCommand&>(rhs);
   bool equal = true;
-  equal &= Command::operator==(rhs);
-  equal &= link_id_ == rhs.link_id_;
+  equal &= link_id_ == other.link_id_;
   return equal;
-}
-bool RemoveAllowedCollisionLinkCommand::operator!=(const RemoveAllowedCollisionLinkCommand& rhs) const
-{
-  return !operator==(rhs);
 }
 
 }  // namespace tesseract::environment

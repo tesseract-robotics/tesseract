@@ -65,8 +65,7 @@ public:
   CollisionMarginPairData getCollisionMarginPairData() const;
   CollisionMarginPairOverrideType getCollisionMarginPairOverrideType() const;
 
-  bool operator==(const ChangeCollisionMarginsCommand& rhs) const;
-  bool operator!=(const ChangeCollisionMarginsCommand& rhs) const;
+  bool operator==(const Command& rhs) const override;
 
 private:
   std::optional<double> default_margin_;

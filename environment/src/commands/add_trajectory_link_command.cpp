@@ -49,17 +49,19 @@ const tesseract::common::JointTrajectory& AddTrajectoryLinkCommand::getTrajector
 bool AddTrajectoryLinkCommand::replaceAllowed() const { return replace_allowed_; }
 AddTrajectoryLinkCommand::Method AddTrajectoryLinkCommand::getMethod() const { return method_; }
 
-bool AddTrajectoryLinkCommand::operator==(const AddTrajectoryLinkCommand& rhs) const
+bool AddTrajectoryLinkCommand::operator==(const Command& rhs) const
 {
+  // checks type_
+  if (!Command::operator==(rhs))
+    return false;
+  const auto& other = static_cast<const AddTrajectoryLinkCommand&>(rhs);
   bool equal = true;
-  equal &= Command::operator==(rhs);
-  equal &= (link_id_ == rhs.link_id_);
-  equal &= (parent_link_id_ == rhs.parent_link_id_);
-  equal &= (trajectory_ == rhs.trajectory_);
-  equal &= (replace_allowed_ == rhs.replace_allowed_);
-  equal &= (method_ == rhs.method_);
+  equal &= (link_id_ == other.link_id_);
+  equal &= (parent_link_id_ == other.parent_link_id_);
+  equal &= (trajectory_ == other.trajectory_);
+  equal &= (replace_allowed_ == other.replace_allowed_);
+  equal &= (method_ == other.method_);
   return equal;
 }
-bool AddTrajectoryLinkCommand::operator!=(const AddTrajectoryLinkCommand& rhs) const { return !operator==(rhs); }
 
 }  // namespace tesseract::environment

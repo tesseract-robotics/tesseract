@@ -37,14 +37,16 @@ ChangeLinkOriginCommand::ChangeLinkOriginCommand(common::LinkId link_id, const E
 const common::LinkId& ChangeLinkOriginCommand::getLinkId() const { return link_id_; }
 const Eigen::Isometry3d& ChangeLinkOriginCommand::getOrigin() const { return origin_; }
 
-bool ChangeLinkOriginCommand::operator==(const ChangeLinkOriginCommand& rhs) const
+bool ChangeLinkOriginCommand::operator==(const Command& rhs) const
 {
+  // checks type_
+  if (!Command::operator==(rhs))
+    return false;
+  const auto& other = static_cast<const ChangeLinkOriginCommand&>(rhs);
   bool equal = true;
-  equal &= Command::operator==(rhs);
-  equal &= link_id_ == rhs.link_id_;
-  equal &= origin_.isApprox(rhs.origin_, 1e-5);
+  equal &= link_id_ == other.link_id_;
+  equal &= origin_.isApprox(other.origin_, 1e-5);
   return equal;
 }
-bool ChangeLinkOriginCommand::operator!=(const ChangeLinkOriginCommand& rhs) const { return !operator==(rhs); }
 
 }  // namespace tesseract::environment

@@ -56,8 +56,7 @@ public:
   const common::LinkId& getLinkId() const;
   bool getEnabled() const;
 
-  bool operator==(const ChangeLinkCollisionEnabledCommand& rhs) const;
-  bool operator!=(const ChangeLinkCollisionEnabledCommand& rhs) const;
+  bool operator==(const Command& rhs) const override;
 
 private:
   common::LinkId link_id_;

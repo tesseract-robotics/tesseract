@@ -84,7 +84,7 @@ public:
 
   CommandType getType() const { return type_; }
 
-  bool operator==(const Command& rhs) const;
+  virtual bool operator==(const Command& rhs) const;
   bool operator!=(const Command& rhs) const;
 
 private:

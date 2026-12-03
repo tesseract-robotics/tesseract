@@ -54,8 +54,7 @@ public:
 
   const std::string& getName() const;
 
-  bool operator==(const SetActiveContinuousContactManagerCommand& rhs) const;
-  bool operator!=(const SetActiveContinuousContactManagerCommand& rhs) const;
+  bool operator==(const Command& rhs) const override;
 
 private:
   std::string active_contact_manager_;

@@ -64,8 +64,7 @@ public:
   const common::JointId& getJointId() const;
   const Eigen::Isometry3d& getOrigin() const;
 
-  bool operator==(const ChangeJointOriginCommand& rhs) const;
-  bool operator!=(const ChangeJointOriginCommand& rhs) const;
+  bool operator==(const Command& rhs) const override;
 
 private:
   common::JointId joint_id_;

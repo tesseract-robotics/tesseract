@@ -36,14 +36,16 @@ ChangeLinkVisibilityCommand::ChangeLinkVisibilityCommand(common::LinkId link_id,
 const common::LinkId& ChangeLinkVisibilityCommand::getLinkId() const { return link_id_; }
 bool ChangeLinkVisibilityCommand::getEnabled() const { return enabled_; }
 
-bool ChangeLinkVisibilityCommand::operator==(const ChangeLinkVisibilityCommand& rhs) const
+bool ChangeLinkVisibilityCommand::operator==(const Command& rhs) const
 {
+  // checks type_
+  if (!Command::operator==(rhs))
+    return false;
+  const auto& other = static_cast<const ChangeLinkVisibilityCommand&>(rhs);
   bool equal = true;
-  equal &= Command::operator==(rhs);
-  equal &= link_id_ == rhs.link_id_;
-  equal &= enabled_ == rhs.enabled_;
+  equal &= link_id_ == other.link_id_;
+  equal &= enabled_ == other.enabled_;
   return equal;
 }
-bool ChangeLinkVisibilityCommand::operator!=(const ChangeLinkVisibilityCommand& rhs) const { return !operator==(rhs); }
 
 }  // namespace tesseract::environment
