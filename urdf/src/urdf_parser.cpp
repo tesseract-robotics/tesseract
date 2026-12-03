@@ -26,8 +26,8 @@
 TESSERACT_COMMON_IGNORE_WARNINGS_PUSH
 #include <cmath>
 #include <fstream>
-#include <limits>
 #include <stdexcept>
+#include <unordered_set>
 
 #include <boost/filesystem.hpp>
 #include <string_view>
@@ -79,27 +79,13 @@ void addJoint(tesseract::scene_graph::SceneGraph& sg,
                                               "' to scene graph for robot '" + robot_name + "'!"));
 }
 
-std::shared_ptr<tesseract::scene_graph::JointLimits> makePlanarLimits(const tesseract::scene_graph::JointLimits* source,
+std::shared_ptr<tesseract::scene_graph::JointLimits> makePlanarLimits(const tesseract::scene_graph::JointLimits& source,
                                                                       double lower,
                                                                       double upper)
 {
-  auto limits = std::make_shared<tesseract::scene_graph::JointLimits>();
+  auto limits = std::make_shared<tesseract::scene_graph::JointLimits>(source);
   limits->lower = lower;
   limits->upper = upper;
-  if (source != nullptr)
-  {
-    limits->effort = source->effort;
-    limits->velocity = source->velocity;
-    limits->acceleration = source->acceleration;
-    limits->jerk = source->jerk;
-  }
-  else
-  {
-    limits->effort = std::numeric_limits<double>::max();
-    limits->velocity = std::numeric_limits<double>::max();
-    limits->acceleration = std::numeric_limits<double>::max();
-    limits->jerk = std::numeric_limits<double>::max();
-  }
   return limits;
 }
 }  // namespace
@@ -127,6 +113,18 @@ SplitJointResult splitJoint(const std::shared_ptr<tesseract::scene_graph::Joint>
     std::throw_with_nested(
         std::runtime_error("URDF: Planar joint '" + joint->getName() + "' has a zero length axis (plane normal)!"));
 
+  // The state solvers sample random states uniformly within [lower, upper], so the translation must be bounded
+  const tesseract::scene_graph::JointLimits* source_limits = joint->limits.get();
+  if (source_limits == nullptr)
+    std::throw_with_nested(
+        std::runtime_error("URDF: Planar joint '" + joint->getName() + "' is missing limits on its translation!"));
+
+  const double lin_lower = source_limits->lower;
+  const double lin_upper = source_limits->upper;
+  if (!std::isfinite(lin_upper - lin_lower) || lin_lower > lin_upper)
+    std::throw_with_nested(std::runtime_error("URDF: Planar joint '" + joint->getName() +
+                                              "' translation limits must be finite with lower <= upper!"));
+
   constexpr auto PI = static_cast<double>(EIGEN_PI);
   const Eigen::Vector3d n = joint->axis / axis_norm;
   const Eigen::Matrix3d r = Eigen::Quaterniond::FromTwoVectors(Eigen::Vector3d::UnitZ(), n).toRotationMatrix();
@@ -140,12 +138,6 @@ SplitJointResult splitJoint(const std::shared_ptr<tesseract::scene_graph::Joint>
   const std::string yaw_name = base_name + "_yaw_" + suffix;
   const std::string x_link_name = x_name + "_link";
   const std::string y_link_name = y_name + "_link";
-
-  // Position limits: an optional <limit> on the planar joint bounds the in-plane translation; otherwise the
-  // translation is unbounded. Yaw is continuous and spans one revolution.
-  const tesseract::scene_graph::JointLimits* source_limits = joint->limits.get();
-  const double lin_lower = (source_limits != nullptr) ? source_limits->lower : std::numeric_limits<double>::lowest();
-  const double lin_upper = (source_limits != nullptr) ? source_limits->upper : std::numeric_limits<double>::max();
 
   const auto make_joint = [&](const std::string& name,
                               JointType type,
@@ -181,21 +173,21 @@ SplitJointResult splitJoint(const std::shared_ptr<tesseract::scene_graph::Joint>
                        joint->parent_link_id,
                        x_link_id,
                        joint->parent_to_joint_origin_transform,
-                       makePlanarLimits(source_limits, lin_lower, lin_upper));
+                       makePlanarLimits(*source_limits, lin_lower, lin_upper));
   auto jy = make_joint(y_name,
                        JointType::PRISMATIC,
                        v,
                        x_link_id,
                        y_link_id,
                        Eigen::Isometry3d::Identity(),
-                       makePlanarLimits(source_limits, lin_lower, lin_upper));
+                       makePlanarLimits(*source_limits, lin_lower, lin_upper));
   auto jyaw = make_joint(yaw_name,
                          JointType::CONTINUOUS,
                          n,
                          y_link_id,
                          joint->child_link_id,
                          Eigen::Isometry3d::Identity(),
-                         makePlanarLimits(source_limits, -PI, PI));
+                         makePlanarLimits(*source_limits, -PI, PI));
 
   return { { std::make_shared<Link>(x_link_id), std::make_shared<Link>(y_link_id) }, { jx, jy, jyaw } };
 }
@@ -292,6 +284,9 @@ std::unique_ptr<tesseract::scene_graph::SceneGraph> parseURDFString(const std::s
   if (sg->getLinks().empty())
     std::throw_with_nested(std::runtime_error("URDF: Error no links were found for robot '" + robot_name + "'!"));
 
+  // URDF joint names are checked here, before splitJoint replaces a joint with generated joints of other names.
+  // The generated names are checked against the scene graph by addJoint.
+  std::unordered_set<std::string> urdf_joint_names;
   for (tinyxml2::XMLElement* joint = robot->FirstChildElement(JOINT_ELEMENT_NAME.data()); joint != nullptr;
        joint = joint->NextSiblingElement(JOINT_ELEMENT_NAME.data()))
   {
@@ -304,6 +299,10 @@ std::unique_ptr<tesseract::scene_graph::SceneGraph> parseURDFString(const std::s
     {
       std::throw_with_nested(std::runtime_error("URDF: Error parsing 'joint' element for robot '" + robot_name + "'!"));
     }
+
+    if (!urdf_joint_names.insert(j->getName()).second)
+      std::throw_with_nested(std::runtime_error("URDF: Error joint name '" + j->getName() +
+                                                "' is not unique for robot '" + robot_name + "'!"));
 
     // Joint types the state solver cannot represent directly are expanded into a chain of single-dof joints
     SplitJointResult split;
