@@ -160,8 +160,6 @@ using Link2ConstCow = std::unordered_map<tesseract::common::LinkId, COW::ConstPt
 class TesseractConvexHullShape : public btConvexHullShape
 {
 public:
-  BT_DECLARE_ALIGNED_ALLOCATOR();
-
   explicit TesseractConvexHullShape(const std::shared_ptr<const tesseract::geometry::ConvexMesh>& mesh);
 
   /** @brief The mesh's triangles, in the shape's frame, as the signed distance field check searches them */
