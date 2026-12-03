@@ -189,5 +189,6 @@
     <parent link="world"/>
     <child link="base_link"/>
     <axis xyz="0 0 1"/>
+    <limit lower="-10" upper="10" effort="0" velocity="1"/>
   </joint>
 </robot>

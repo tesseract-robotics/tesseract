@@ -171,20 +171,21 @@ tesseract::scene_graph::Joint::Ptr parseJoint(const tinyxml2::XMLElement* xml_el
   }
   else if (j->type == tesseract::scene_graph::JointType::PLANAR)
   {
-    // Optional for planar joints: lower/upper bound the in-plane translation, effort/velocity/acceleration/jerk apply
-    // to all three planar degrees of freedom. See tesseract::urdf::splitJoint.
+    // Required for planar joints, like the prismatic joints they are expanded into: lower/upper bound the in-plane
+    // translation, effort/velocity/acceleration/jerk apply to all three planar degrees of freedom.
+    // See tesseract::urdf::splitJoint.
     const tinyxml2::XMLElement* limits = xml_element->FirstChildElement("limit");
-    if (limits != nullptr)
+    if (limits == nullptr)
+      std::throw_with_nested(std::runtime_error("Joint: Missing element 'limits' for joint '" + joint_name + "'!"));
+
+    try
     {
-      try
-      {
-        j->limits = parseLimits(limits);
-      }
-      catch (...)
-      {
-        std::throw_with_nested(
-            std::runtime_error("Joint: Failed parsing element 'limits' for joint '" + joint_name + "'!"));
-      }
+      j->limits = parseLimits(limits);
+    }
+    catch (...)
+    {
+      std::throw_with_nested(
+          std::runtime_error("Joint: Failed parsing element 'limits' for joint '" + joint_name + "'!"));
     }
   }
 
@@ -317,6 +318,12 @@ tinyxml2::XMLElement* writeJoint(const std::shared_ptr<const tesseract::scene_gr
         tesseract::common::almostEqualRelativeAndAbs(joint->limits->upper, 0.0))
       std::throw_with_nested(std::runtime_error("Upper/Lower limits for `" + joint->getName() + "` are both zero!"));
 
+    tinyxml2::XMLElement* xml_limits = writeLimits(joint->limits, doc);
+    xml_element->InsertEndChild(xml_limits);
+  }
+  // For planar, write the limits if present; they bound the in-plane translation. See tesseract::urdf::splitJoint.
+  if (joint->type == tesseract::scene_graph::JointType::PLANAR && joint->limits != nullptr)
+  {
     tinyxml2::XMLElement* xml_limits = writeLimits(joint->limits, doc);
     xml_element->InsertEndChild(xml_limits);
   }

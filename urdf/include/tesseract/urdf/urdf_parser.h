@@ -76,16 +76,17 @@ struct SplitJointResult
  *   parent -> `<name>_x_planar` (prismatic) -> `<name>_x_planar_link`
  *          -> `<name>_y_planar` (prismatic) -> `<name>_y_planar_link`
  *          -> `<name>_yaw_planar` (continuous, about `axis`) -> child
- * The x/y axes span the plane and reduce to the joint frame x and y axes when `axis` is (0, 0, 1). An optional
- * `<limit>` on the planar joint bounds the x/y translation and sets effort/velocity/acceleration/jerk of all three
- * joints; without it the translation is unbounded. Yaw is limited to [-pi, pi]. Dynamics, safety and calibration
- * are copied to each generated joint.
+ * The x/y axes span the plane and reduce to the joint frame x and y axes when `axis` is (0, 0, 1). The required
+ * `<limit>` on the planar joint bounds the x/y translation, which must be finite since the state solvers sample
+ * within it, and sets effort/velocity/acceleration/jerk of all three joints. Yaw is limited to [-pi, pi]. Dynamics,
+ * safety and calibration are copied to each generated joint.
  *
  * All other joint types, including floating joints, are returned unchanged.
  *
  * @todo Replace with native multi-variable joints (cf. moveit::core::PlanarJointModel) in the state solver
  * @param joint Input joint
- * @throws std::nested_exception if the joint is null, a planar mimic joint, or has a zero length axis
+ * @throws std::nested_exception if the joint is null, or a planar joint that is a mimic joint, has a zero length
+ * axis, or has missing, non-finite or inverted (lower > upper) limits
  * @return The links and joints to add to the scene graph in place of the input joint
  */
 SplitJointResult splitJoint(const std::shared_ptr<tesseract::scene_graph::Joint>& joint);

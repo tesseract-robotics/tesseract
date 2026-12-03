@@ -2,6 +2,8 @@
 TESSERACT_COMMON_IGNORE_WARNINGS_PUSH
 #include <gtest/gtest.h>
 #include <limits>
+#include <utility>
+#include <vector>
 #include <Eigen/Geometry>
 #include <tesseract/common/utils.h>
 TESSERACT_COMMON_IGNORE_WARNINGS_POP
@@ -283,7 +285,7 @@ TEST(TesseractURDFUnit, split_planar_joint)  // NOLINT
   using tesseract::scene_graph::Joint;
   using tesseract::scene_graph::JointType;
 
-  {  // Default plane normal (0, 0, 1), no limits
+  {  // Default plane normal (0, 0, 1)
     auto joint = std::make_shared<Joint>(tesseract::common::JointId("base"));
     joint->type = JointType::PLANAR;
     joint->axis = Eigen::Vector3d::UnitZ();
@@ -291,6 +293,7 @@ TEST(TesseractURDFUnit, split_planar_joint)  // NOLINT
     joint->child_link_id = tesseract::common::LinkId("base_link");
     joint->parent_to_joint_origin_transform.translation() = Eigen::Vector3d(1, 2, 3);
     joint->dynamics = std::make_shared<tesseract::scene_graph::JointDynamics>(0.5, 0.25);
+    joint->limits = std::make_shared<tesseract::scene_graph::JointLimits>(-4.0, 5.0, 1.0, 2.0, 1.0, 1000.0);
 
     auto split = tesseract::urdf::splitJoint(joint);
     ASSERT_EQ(split.links.size(), 2);
@@ -323,7 +326,6 @@ TEST(TesseractURDFUnit, split_planar_joint)  // NOLINT
     EXPECT_TRUE(jy.parent_to_joint_origin_transform.isApprox(Eigen::Isometry3d::Identity(), 1e-12));
     EXPECT_TRUE(jyaw.parent_to_joint_origin_transform.isApprox(Eigen::Isometry3d::Identity(), 1e-12));
 
-    // Unbounded translation (note: lowest(), not min() which is the smallest positive double)
     for (const auto& j : split.joints)
     {
       ASSERT_TRUE(j->limits != nullptr);
@@ -331,9 +333,10 @@ TEST(TesseractURDFUnit, split_planar_joint)  // NOLINT
       EXPECT_DOUBLE_EQ(j->dynamics->damping, 0.5);
       EXPECT_TRUE(j->mimic == nullptr);
     }
-    EXPECT_EQ(jx.limits->lower, std::numeric_limits<double>::lowest());
-    EXPECT_EQ(jx.limits->upper, std::numeric_limits<double>::max());
-    EXPECT_EQ(jy.limits->lower, std::numeric_limits<double>::lowest());
+    EXPECT_DOUBLE_EQ(jx.limits->lower, -4.0);
+    EXPECT_DOUBLE_EQ(jx.limits->upper, 5.0);
+    EXPECT_DOUBLE_EQ(jy.limits->lower, -4.0);
+    EXPECT_DOUBLE_EQ(jy.limits->upper, 5.0);
     EXPECT_DOUBLE_EQ(jyaw.limits->lower, -static_cast<double>(EIGEN_PI));
     EXPECT_DOUBLE_EQ(jyaw.limits->upper, static_cast<double>(EIGEN_PI));
   }
@@ -376,7 +379,28 @@ TEST(TesseractURDFUnit, split_planar_joint)  // NOLINT
     auto joint = std::make_shared<Joint>(tesseract::common::JointId("bad"));
     joint->type = JointType::PLANAR;
     joint->axis = Eigen::Vector3d::Zero();
+    joint->limits = std::make_shared<tesseract::scene_graph::JointLimits>(-1.0, 1.0, 1.0, 1.0, 1.0, 1.0);
     EXPECT_ANY_THROW(tesseract::urdf::splitJoint(joint));  // NOLINT
+  }
+
+  {  // Missing, non-finite or inverted translation limits: the state solvers sample within [lower, upper]
+    const double inf = std::numeric_limits<double>::infinity();
+    const std::vector<std::shared_ptr<tesseract::scene_graph::JointLimits>> bad_limits{
+      nullptr,
+      std::make_shared<tesseract::scene_graph::JointLimits>(-inf, 1.0, 1.0, 1.0, 1.0, 1.0),
+      std::make_shared<tesseract::scene_graph::JointLimits>(-1.0, inf, 1.0, 1.0, 1.0, 1.0),
+      std::make_shared<tesseract::scene_graph::JointLimits>(
+          std::numeric_limits<double>::lowest(), std::numeric_limits<double>::max(), 1.0, 1.0, 1.0, 1.0),
+      std::make_shared<tesseract::scene_graph::JointLimits>(2.0, 1.0, 1.0, 1.0, 1.0, 1.0),
+    };
+    for (const auto& limits : bad_limits)
+    {
+      auto joint = std::make_shared<Joint>(tesseract::common::JointId("bad"));
+      joint->type = JointType::PLANAR;
+      joint->axis = Eigen::Vector3d::UnitZ();
+      joint->limits = limits;
+      EXPECT_ANY_THROW(tesseract::urdf::splitJoint(joint));  // NOLINT
+    }
   }
 
   {  // Other joint types, floating included, pass through unchanged
@@ -403,6 +427,7 @@ TEST(TesseractURDFUnit, parse_urdf_planar_joint)  // NOLINT
                <child link="l2"/>
                <origin xyz="0 0 0" rpy="0 0 0"/>
                <axis xyz="0 0 1"/>
+               <limit lower="-1" upper="1" effort="1" velocity="1"/>
              </joint>
              <link name="l1"/>
              <link name="l2"/>
@@ -428,12 +453,40 @@ TEST(TesseractURDFUnit, parse_urdf_planar_joint)  // NOLINT
                <parent link="l1"/>
                <child link="l2"/>
                <axis xyz="0 0 1"/>
+               <limit lower="-1" upper="1" effort="1" velocity="1"/>
              </joint>
              <link name="l1"/>
              <link name="l2"/>
              <link name="j1_x_planar_link"/>
            </robot>)";
     EXPECT_ANY_THROW(tesseract::urdf::parseURDFString(str, resource_locator));  // NOLINT
+  }
+
+  {  // URDF joint names are unique, also when a planar joint is expanded into generated joints
+    for (const auto& [first, second] : { std::pair<std::string, std::string>{ "planar", "fixed" },
+                                         std::pair<std::string, std::string>{ "fixed", "planar" } })
+    {
+      std::string str = R"(<robot name="test" tesseract:make_convex="true">
+             <joint name="j" type=")" +
+                        first + R"(">
+               <parent link="a"/>
+               <child link="b"/>
+               <axis xyz="0 0 1"/>
+               <limit lower="-1" upper="1" effort="1" velocity="1"/>
+             </joint>
+             <joint name="j" type=")" +
+                        second + R"(">
+               <parent link="b"/>
+               <child link="c"/>
+               <axis xyz="0 0 1"/>
+               <limit lower="-1" upper="1" effort="1" velocity="1"/>
+             </joint>
+             <link name="a"/>
+             <link name="b"/>
+             <link name="c"/>
+           </robot>)";
+      EXPECT_ANY_THROW(tesseract::urdf::parseURDFString(str, resource_locator));  // NOLINT
+    }
   }
 
   {  // Support model: iiwa on a planar base

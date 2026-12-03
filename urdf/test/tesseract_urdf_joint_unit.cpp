@@ -219,23 +219,21 @@ TEST(TesseractURDFUnit, parse_joint)  // NOLINT
     EXPECT_TRUE(elem->child_link_id == "link2");
     EXPECT_TRUE(elem->calibration == nullptr);
     EXPECT_TRUE(elem->dynamics == nullptr);
-    ASSERT_TRUE(elem->limits != nullptr);  // optional for planar joints, bounds the in-plane translation
+    ASSERT_TRUE(elem->limits != nullptr);  // bounds the in-plane translation
     EXPECT_NEAR(elem->limits->lower, -2.2, 1e-8);
     EXPECT_NEAR(elem->limits->upper, 0.7, 1e-8);
     EXPECT_TRUE(elem->safety == nullptr);
     EXPECT_TRUE(elem->mimic == nullptr);
   }
 
-  {
+  {  // Planar joints require limits, like the prismatic joints they are expanded into
     std::string str = R"(<joint name="my_joint" type="planar">
                            <parent link="link1"/>
                            <child link="link2"/>
                          </joint>)";
     tesseract::scene_graph::Joint::Ptr elem;
-    EXPECT_TRUE(runTest<tesseract::scene_graph::Joint::Ptr>(
+    EXPECT_FALSE(runTest<tesseract::scene_graph::Joint::Ptr>(
         elem, &tesseract::urdf::parseJoint, str, tesseract::urdf::JOINT_ELEMENT_NAME.data()));
-    EXPECT_TRUE(elem->type == tesseract::scene_graph::JointType::PLANAR);
-    EXPECT_TRUE(elem->limits == nullptr);
   }
 
   {
@@ -506,6 +504,28 @@ TEST(TesseractURDFUnit, write_joint)  // NOLINT
     std::string text;
     EXPECT_EQ(0, writeTest<tesseract::scene_graph::Joint::Ptr>(joint, &tesseract::urdf::writeJoint, text));
     EXPECT_NE(text, "");
+  }
+
+  {  // type planar with limits round-trips through parseJoint
+    tesseract::scene_graph::Joint::Ptr joint = std::make_shared<tesseract::scene_graph::Joint>("joint_0");
+    joint->type = tesseract::scene_graph::JointType::PLANAR;
+    joint->axis = Eigen::Vector3d::UnitZ();
+    joint->parent_link_id = tesseract::common::LinkId("link1");
+    joint->child_link_id = tesseract::common::LinkId("link2");
+    joint->limits = std::make_shared<tesseract::scene_graph::JointLimits>(-2.0, 3.0, 10.0, 1.5, 0.25, 5.0);
+    std::string text;
+    EXPECT_EQ(0, writeTest<tesseract::scene_graph::Joint::Ptr>(joint, &tesseract::urdf::writeJoint, text));
+
+    tesseract::scene_graph::Joint::Ptr elem;
+    EXPECT_TRUE(runTest<tesseract::scene_graph::Joint::Ptr>(
+        elem, &tesseract::urdf::parseJoint, text, tesseract::urdf::JOINT_ELEMENT_NAME.data()));
+    ASSERT_TRUE(elem->limits != nullptr);
+    EXPECT_DOUBLE_EQ(elem->limits->lower, -2.0);
+    EXPECT_DOUBLE_EQ(elem->limits->upper, 3.0);
+    EXPECT_DOUBLE_EQ(elem->limits->effort, 10.0);
+    EXPECT_DOUBLE_EQ(elem->limits->velocity, 1.5);
+    EXPECT_DOUBLE_EQ(elem->limits->acceleration, 0.25);
+    EXPECT_DOUBLE_EQ(elem->limits->jerk, 5.0);
   }
 
   {  // trigger type floating
