@@ -40,10 +40,10 @@ tesseract::geometry::Cylinder::Ptr parseCylinder(const tinyxml2::XMLElement* xml
 {
   double r{ 0 }, l{ 0 };
   if (xml_element->QueryDoubleAttribute("length", &(l)) != tinyxml2::XML_SUCCESS || !(l > 0))
-    std::throw_with_nested(std::runtime_error("Cylinder: Missing or failed parsing attribute 'length'!"));
+    throw std::runtime_error("Cylinder: Missing or failed parsing attribute 'length'!");
 
   if (xml_element->QueryDoubleAttribute("radius", &(r)) != tinyxml2::XML_SUCCESS || !(r > 0))
-    std::throw_with_nested(std::runtime_error("Cylinder: Missing or failed parsing attribute 'radius'!"));
+    throw std::runtime_error("Cylinder: Missing or failed parsing attribute 'radius'!");
 
   return std::make_shared<tesseract::geometry::Cylinder>(r, l);
 }
@@ -52,7 +52,7 @@ tinyxml2::XMLElement* writeCylinder(const std::shared_ptr<const tesseract::geome
                                     tinyxml2::XMLDocument& doc)
 {
   if (cylinder == nullptr)
-    std::throw_with_nested(std::runtime_error("Cylinder is nullptr and cannot be converted to XML"));
+    throw std::runtime_error("Cylinder is nullptr and cannot be converted to XML");
   tinyxml2::XMLElement* xml_element = doc.NewElement(CYLINDER_ELEMENT_NAME.data());
   xml_element->SetAttribute("length", toString(cylinder->getLength()).c_str());
   xml_element->SetAttribute("radius", toString(cylinder->getRadius()).c_str());

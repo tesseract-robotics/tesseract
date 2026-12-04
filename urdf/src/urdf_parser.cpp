@@ -58,12 +58,12 @@ void addLink(tesseract::scene_graph::SceneGraph& sg,
              const tesseract::scene_graph::Link& l)
 {
   if (sg.getLink(l.getId()) != nullptr)
-    std::throw_with_nested(std::runtime_error("URDF: Error link name '" + l.getName() + "' is not unique for robot '" +
-                                              robot_name + "'!"));
+    throw std::runtime_error("URDF: Error link name '" + l.getName() + "' is not unique for robot '" + robot_name +
+                             "'!");
 
   if (!sg.addLink(l))
-    std::throw_with_nested(std::runtime_error("URDF: Error adding link '" + l.getName() +
-                                              "' to scene graph for robot '" + robot_name + "'!"));
+    throw std::runtime_error("URDF: Error adding link '" + l.getName() + "' to scene graph for robot '" + robot_name +
+                             "'!");
 }
 
 void addJoint(tesseract::scene_graph::SceneGraph& sg,
@@ -71,12 +71,12 @@ void addJoint(tesseract::scene_graph::SceneGraph& sg,
               const tesseract::scene_graph::Joint& j)
 {
   if (sg.getJoint(j.getId()) != nullptr)
-    std::throw_with_nested(std::runtime_error("URDF: Error joint name '" + j.getName() + "' is not unique for robot '" +
-                                              robot_name + "'!"));
+    throw std::runtime_error("URDF: Error joint name '" + j.getName() + "' is not unique for robot '" + robot_name +
+                             "'!");
 
   if (!sg.addJoint(j))
-    std::throw_with_nested(std::runtime_error("URDF: Error adding joint '" + j.getName() +
-                                              "' to scene graph for robot '" + robot_name + "'!"));
+    throw std::runtime_error("URDF: Error adding joint '" + j.getName() + "' to scene graph for robot '" + robot_name +
+                             "'!");
 }
 
 std::shared_ptr<tesseract::scene_graph::JointLimits> makePlanarLimits(const tesseract::scene_graph::JointLimits& source,
@@ -97,33 +97,30 @@ SplitJointResult splitJoint(const std::shared_ptr<tesseract::scene_graph::Joint>
   using tesseract::scene_graph::Link;
 
   if (joint == nullptr)
-    std::throw_with_nested(std::runtime_error("URDF: splitJoint received a null joint!"));
+    throw std::runtime_error("URDF: splitJoint received a null joint!");
 
   if (joint->type != JointType::PLANAR)
     return { {}, { joint } };
 
   if (joint->mimic != nullptr)
-    std::throw_with_nested(
-        std::runtime_error("URDF: Planar joint '" + joint->getName() + "' can not be a mimic joint!"));
+    throw std::runtime_error("URDF: Planar joint '" + joint->getName() + "' can not be a mimic joint!");
 
   // The planar joint axis is the plane normal. Build an orthonormal in-plane basis (u, v) with u x v = n,
   // reducing to the parent joint frame's x and y axes for the common case n = (0, 0, 1).
   const double axis_norm = joint->axis.norm();
   if (!(axis_norm > 1e-12))
-    std::throw_with_nested(
-        std::runtime_error("URDF: Planar joint '" + joint->getName() + "' has a zero length axis (plane normal)!"));
+    throw std::runtime_error("URDF: Planar joint '" + joint->getName() + "' has a zero length axis (plane normal)!");
 
   // The state solvers sample random states uniformly within [lower, upper], so the translation must be bounded
   const tesseract::scene_graph::JointLimits* source_limits = joint->limits.get();
   if (source_limits == nullptr)
-    std::throw_with_nested(
-        std::runtime_error("URDF: Planar joint '" + joint->getName() + "' is missing limits on its translation!"));
+    throw std::runtime_error("URDF: Planar joint '" + joint->getName() + "' is missing limits on its translation!");
 
   const double lin_lower = source_limits->lower;
   const double lin_upper = source_limits->upper;
   if (!std::isfinite(lin_upper - lin_lower) || lin_lower > lin_upper)
-    std::throw_with_nested(std::runtime_error("URDF: Planar joint '" + joint->getName() +
-                                              "' translation limits must be finite with lower <= upper!"));
+    throw std::runtime_error("URDF: Planar joint '" + joint->getName() +
+                             "' translation limits must be finite with lower <= upper!");
 
   constexpr auto PI = static_cast<double>(EIGEN_PI);
   const Eigen::Vector3d n = joint->axis / axis_norm;
@@ -197,26 +194,24 @@ std::unique_ptr<tesseract::scene_graph::SceneGraph> parseURDFString(const std::s
 {
   tinyxml2::XMLDocument xml_doc;
   if (xml_doc.Parse(urdf_xml_string.c_str()) != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("URDF: Failed to parse urdf string!"));
+    throw std::runtime_error("URDF: Failed to parse urdf string!");
 
   tinyxml2::XMLElement* robot = xml_doc.FirstChildElement(ROBOT_ELEMENT_NAME.data());
   if (robot == nullptr)
-    std::throw_with_nested(std::runtime_error("URDF: Missing element 'robot'!"));
+    throw std::runtime_error("URDF: Missing element 'robot'!");
 
   std::string robot_name;
   if (tesseract::common::QueryStringAttribute(robot, "name", robot_name) != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("URDF: Missing or failed parsing attribute 'name'!"));
+    throw std::runtime_error("URDF: Missing or failed parsing attribute 'name'!");
 
   int urdf_version = 1;
   auto version_status = robot->QueryIntAttribute("version", &urdf_version);
   if (version_status != tinyxml2::XML_NO_ATTRIBUTE && version_status != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(
-        std::runtime_error("URDF: Failed parsing attribute 'version' for robot '" + robot_name + "'!"));
+    throw std::runtime_error("URDF: Failed parsing attribute 'version' for robot '" + robot_name + "'!");
 
   if (urdf_version != 1)
-    std::throw_with_nested(std::runtime_error("URDF: 'version' for robot '" + robot_name + "' is set to `" +
-                                              std::to_string(urdf_version) +
-                                              "', this is not supported, please set it to 1.0."));
+    throw std::runtime_error("URDF: 'version' for robot '" + robot_name + "' is set to `" +
+                             std::to_string(urdf_version) + "', this is not supported, please set it to 1.0.");
 
   // Check for global attribute for converting meshes to convex hulls
   bool make_convex = false;
@@ -235,12 +230,12 @@ std::unique_ptr<tesseract::scene_graph::SceneGraph> parseURDFString(const std::s
                                   "'tesseract:make_convex=\"false\"'. This global attribute can be overriden on a "
                                   "per-mesh basis by specifying the 'tesseract:make_convex' attribute in the 'mesh' "
                                   "element (e.g., <mesh filename=\"...\" tesseract:make_convex=\"true/false\"> .";
-      std::throw_with_nested(std::runtime_error(message));
+      throw std::runtime_error(message);
     }
     default:
-      std::throw_with_nested(std::runtime_error("URDF: Failed to parse boolean attribute 'tesseract:make_convex' for "
-                                                "robot '" +
-                                                robot_name + "'"));
+      throw std::runtime_error("URDF: Failed to parse boolean attribute 'tesseract:make_convex' for "
+                               "robot '" +
+                               robot_name + "'");
   }
 
   auto sg = std::make_unique<tesseract::scene_graph::SceneGraph>();
@@ -282,7 +277,7 @@ std::unique_ptr<tesseract::scene_graph::SceneGraph> parseURDFString(const std::s
   }
 
   if (sg->getLinks().empty())
-    std::throw_with_nested(std::runtime_error("URDF: Error no links were found for robot '" + robot_name + "'!"));
+    throw std::runtime_error("URDF: Error no links were found for robot '" + robot_name + "'!");
 
   // URDF joint names are checked here, before splitJoint replaces a joint with generated joints of other names.
   // The generated names are checked against the scene graph by addJoint.
@@ -301,8 +296,8 @@ std::unique_ptr<tesseract::scene_graph::SceneGraph> parseURDFString(const std::s
     }
 
     if (!urdf_joint_names.insert(j->getName()).second)
-      std::throw_with_nested(std::runtime_error("URDF: Error joint name '" + j->getName() +
-                                                "' is not unique for robot '" + robot_name + "'!"));
+      throw std::runtime_error("URDF: Error joint name '" + j->getName() + "' is not unique for robot '" + robot_name +
+                               "'!");
 
     // Joint types the state solver cannot represent directly are expanded into a chain of single-dof joints
     SplitJointResult split;
@@ -324,15 +319,15 @@ std::unique_ptr<tesseract::scene_graph::SceneGraph> parseURDFString(const std::s
   }
 
   if (sg->getJoints().empty())
-    std::throw_with_nested(std::runtime_error("URDF: Error no joints were found for robot '" + robot_name + "'!"));
+    throw std::runtime_error("URDF: Error no joints were found for robot '" + robot_name + "'!");
 
   if (!sg->isTree())
   {
     if (!sg->isAcyclic())
-      std::throw_with_nested(std::runtime_error("URDF: Error, is not a tree structure and contains cycles for robot '" +
-                                                robot_name + "'!"));
+      throw std::runtime_error("URDF: Error, is not a tree structure and contains cycles for robot '" + robot_name +
+                               "'!");
 
-    std::throw_with_nested(std::runtime_error("URDF: Error, is not a tree structure for robot '" + robot_name + "'!"));
+    throw std::runtime_error("URDF: Error, is not a tree structure for robot '" + robot_name + "'!");
   }
 
   // Find root link
@@ -348,7 +343,7 @@ std::unique_ptr<tesseract::scene_graph::SceneGraph> parseURDFFile(const std::str
 {
   std::ifstream ifs(path);
   if (!ifs)
-    std::throw_with_nested(std::runtime_error("URDF: Error opening file '" + path + "'!"));
+    throw std::runtime_error("URDF: Error opening file '" + path + "'!");
 
   std::string urdf_xml_string((std::istreambuf_iterator<char>(ifs)), (std::istreambuf_iterator<char>()));
   tesseract::scene_graph::SceneGraph::UPtr sg;
@@ -370,11 +365,11 @@ void writeURDFFile(const std::shared_ptr<const tesseract::scene_graph::SceneGrap
 {
   // Check for null input
   if (sg == nullptr)
-    std::throw_with_nested(std::runtime_error("Scene Graph is nullptr and cannot be converted to URDF"));
+    throw std::runtime_error("Scene Graph is nullptr and cannot be converted to URDF");
 
   // If the directory does not exist, make it
   if (package_path.empty())
-    std::throw_with_nested(std::runtime_error("Package path cannot be empty"));
+    throw std::runtime_error("Package path cannot be empty");
   std::filesystem::create_directory(std::filesystem::path(package_path));
 
   // // If the collision and visual subdirectories do not exist, make them
@@ -402,7 +397,7 @@ void writeURDFFile(const std::shared_ptr<const tesseract::scene_graph::SceneGrap
   for (const tesseract::scene_graph::Link::ConstPtr& l : sg->getLinks())
   {
     if (l == nullptr)
-      std::throw_with_nested(std::runtime_error("Link is nullptr, cannot get name"));
+      throw std::runtime_error("Link is nullptr, cannot get name");
     link_names.push_back(l->getName());
   }
 
@@ -431,7 +426,7 @@ void writeURDFFile(const std::shared_ptr<const tesseract::scene_graph::SceneGrap
   for (const tesseract::scene_graph::Joint::ConstPtr& j : sg->getJoints())
   {
     if (j == nullptr)
-      std::throw_with_nested(std::runtime_error("Joint is nullptr, cannot get name!"));
+      throw std::runtime_error("Joint is nullptr, cannot get name!");
     joint_names.push_back(j->getName());
   }
 
@@ -467,8 +462,7 @@ void writeURDFFile(const std::shared_ptr<const tesseract::scene_graph::SceneGrap
   else
     full_filepath = trailingSlash(package_path) + "urdf/" + sg->getName() + ".urdf";
   if (doc.SaveFile(full_filepath.c_str()) != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(
-        std::runtime_error("Failed to save URDF file '" + full_filepath + "': " + std::string(doc.ErrorStr())));
+    throw std::runtime_error("Failed to save URDF file '" + full_filepath + "': " + std::string(doc.ErrorStr()));
 }
 
 }  // namespace tesseract::urdf

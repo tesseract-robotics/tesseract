@@ -39,21 +39,21 @@ namespace tesseract::urdf
 tesseract::scene_graph::JointDynamics::Ptr parseDynamics(const tinyxml2::XMLElement* xml_element)
 {
   if (xml_element->Attribute("damping") == nullptr && xml_element->Attribute("friction") == nullptr)
-    std::throw_with_nested(std::runtime_error("Dynamics: Missing both attributes 'damping' and 'friction', remove tag "
-                                              "or add attributes and values!"));
+    throw std::runtime_error("Dynamics: Missing both attributes 'damping' and 'friction', remove tag "
+                             "or add attributes and values!");
 
   auto dynamics = std::make_shared<tesseract::scene_graph::JointDynamics>();
 
   int status = xml_element->QueryDoubleAttribute("damping", &(dynamics->damping));
   if (status != tinyxml2::XML_NO_ATTRIBUTE && status != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("Dynamics: Error parsing attribute 'damping'!"));
+    throw std::runtime_error("Dynamics: Error parsing attribute 'damping'!");
 
   if (status == tinyxml2::XML_NO_ATTRIBUTE)
     TESSERACT_LOG_DEBUG("Dynamics: Missing attribute 'damping', using default value 0!");
 
   status = xml_element->QueryDoubleAttribute("friction", &(dynamics->friction));
   if (status != tinyxml2::XML_NO_ATTRIBUTE && status != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("Dynamics: Error parsing attribute 'friction'!"));
+    throw std::runtime_error("Dynamics: Error parsing attribute 'friction'!");
 
   if (status == tinyxml2::XML_NO_ATTRIBUTE)
     TESSERACT_LOG_DEBUG("Dynamics: Missing attribute 'friction', using default value 0!");
@@ -65,7 +65,7 @@ tinyxml2::XMLElement* writeDynamics(const std::shared_ptr<const tesseract::scene
                                     tinyxml2::XMLDocument& doc)
 {
   if (dynamics == nullptr)
-    std::throw_with_nested(std::runtime_error("Dynamics is nullptr and cannot be converted to XML"));
+    throw std::runtime_error("Dynamics is nullptr and cannot be converted to XML");
   tinyxml2::XMLElement* xml_element = doc.NewElement(DYNAMICS_ELEMENT_NAME.data());
 
   xml_element->SetAttribute("damping", toString(dynamics->damping).c_str());

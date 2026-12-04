@@ -49,8 +49,8 @@ tesseract::common::CollisionMarginData::Ptr parseCollisionMargins(const tesserac
 
   int status = tesseract::common::QueryDoubleAttributeRequired(xml_element, "default_margin", default_margin);
   if (status != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("parseCollisionMargins: collision_margins missing attribute "
-                                              "'default_margin'."));
+    throw std::runtime_error("parseCollisionMargins: collision_margins missing attribute "
+                             "'default_margin'.");
 
   auto margin_data = std::make_shared<tesseract::common::CollisionMarginData>(default_margin);
   for (const tinyxml2::XMLElement* xml_pair_element = xml_element->FirstChildElement("pair_margin");
@@ -61,13 +61,13 @@ tesseract::common::CollisionMarginData::Ptr parseCollisionMargins(const tesserac
     double link_pair_margin{ 0 };
     int status = tesseract::common::QueryStringAttributeRequired(xml_pair_element, "link1", link1_name);
     if (status != tinyxml2::XML_SUCCESS)
-      std::throw_with_nested(std::runtime_error("parseCollisionMargins: Missing or failed to parse 'link1' "
-                                                "attribute."));
+      throw std::runtime_error("parseCollisionMargins: Missing or failed to parse 'link1' "
+                               "attribute.");
 
     status = tesseract::common::QueryStringAttributeRequired(xml_pair_element, "link2", link2_name);
     if (status != tinyxml2::XML_SUCCESS)
-      std::throw_with_nested(std::runtime_error("parseCollisionMargins: Missing or failed to parse 'link2' "
-                                                "attribute."));
+      throw std::runtime_error("parseCollisionMargins: Missing or failed to parse 'link2' "
+                               "attribute.");
 
     if (!scene_graph.getLink(common::LinkId(link1_name)))
     {
@@ -82,8 +82,8 @@ tesseract::common::CollisionMarginData::Ptr parseCollisionMargins(const tesserac
 
     status = tesseract::common::QueryDoubleAttributeRequired(xml_pair_element, "margin", link_pair_margin);
     if (status != tinyxml2::XML_SUCCESS)
-      std::throw_with_nested(std::runtime_error("parseCollisionMargins: failed to parse link pair 'margin' "
-                                                "attribute."));
+      throw std::runtime_error("parseCollisionMargins: failed to parse link pair 'margin' "
+                               "attribute.");
 
     margin_data->setCollisionMargin(common::LinkId(link1_name), common::LinkId(link2_name), link_pair_margin);
   }

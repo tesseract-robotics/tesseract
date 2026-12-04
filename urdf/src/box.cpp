@@ -40,12 +40,12 @@ tesseract::geometry::Box::Ptr parseBox(const tinyxml2::XMLElement* xml_element)
 {
   std::string size_string;
   if (tesseract::common::QueryStringAttribute(xml_element, "size", size_string) != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("Box: Missing or failed parsing box attribute size!"));
+    throw std::runtime_error("Box: Missing or failed parsing box attribute size!");
 
   std::vector<std::string> tokens;
   boost::split(tokens, size_string, boost::is_any_of(" "), boost::token_compress_on);
   if (tokens.size() != 3 || !tesseract::common::isNumeric(tokens))
-    std::throw_with_nested(std::runtime_error("Box: Failed converting box attribute size to vector!"));
+    throw std::runtime_error("Box: Failed converting box attribute size to vector!");
 
   double l{ 0 }, w{ 0 }, h{ 0 };
   // No need to check return values because the tokens are verified above
@@ -54,13 +54,13 @@ tesseract::geometry::Box::Ptr parseBox(const tinyxml2::XMLElement* xml_element)
   tesseract::common::toNumeric<double>(tokens[2], h);
 
   if (!(l > 0))
-    std::throw_with_nested(std::runtime_error("Box: The length must be greater than zero!"));
+    throw std::runtime_error("Box: The length must be greater than zero!");
 
   if (!(w > 0))
-    std::throw_with_nested(std::runtime_error("Box: The width must be greater than zero!"));
+    throw std::runtime_error("Box: The width must be greater than zero!");
 
   if (!(h > 0))
-    std::throw_with_nested(std::runtime_error("Box: The height must be greater than zero!"));
+    throw std::runtime_error("Box: The height must be greater than zero!");
 
   return std::make_shared<tesseract::geometry::Box>(l, w, h);
 }
@@ -68,7 +68,7 @@ tesseract::geometry::Box::Ptr parseBox(const tinyxml2::XMLElement* xml_element)
 tinyxml2::XMLElement* writeBox(const std::shared_ptr<const tesseract::geometry::Box>& box, tinyxml2::XMLDocument& doc)
 {
   if (box == nullptr)
-    std::throw_with_nested(std::runtime_error("Box is nullptr and cannot be converted to XML"));
+    throw std::runtime_error("Box is nullptr and cannot be converted to XML");
   tinyxml2::XMLElement* xml_element = doc.NewElement(BOX_ELEMENT_NAME.data());
   Eigen::IOFormat eigen_format(Eigen::StreamPrecision, Eigen::DontAlignCols, " ", " ");
   std::stringstream size_string;

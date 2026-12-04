@@ -42,7 +42,7 @@ tesseract::scene_graph::JointMimic::Ptr parseMimic(const tinyxml2::XMLElement* x
   auto m = std::make_shared<tesseract::scene_graph::JointMimic>();
   std::string joint_name;
   if (tesseract::common::QueryStringAttribute(xml_element, "joint", joint_name) != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("Mimic: Missing or failed to parse mimic attribute 'joint'!"));
+    throw std::runtime_error("Mimic: Missing or failed to parse mimic attribute 'joint'!");
   m->joint_id = tesseract::common::JointId(joint_name);
 
   if (xml_element->Attribute("offset") == nullptr && xml_element->Attribute("multiplier") == nullptr)
@@ -54,11 +54,11 @@ tesseract::scene_graph::JointMimic::Ptr parseMimic(const tinyxml2::XMLElement* x
 
   int s = xml_element->QueryDoubleAttribute("offset", &(m->offset));
   if (s != tinyxml2::XML_NO_ATTRIBUTE && s != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("Mimic: Error parsing attribute 'offset'!"));
+    throw std::runtime_error("Mimic: Error parsing attribute 'offset'!");
 
   s = xml_element->QueryDoubleAttribute("multiplier", &(m->multiplier));
   if (s != tinyxml2::XML_NO_ATTRIBUTE && s != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("Mimic: Error parsing attribute 'multiplier'!"));
+    throw std::runtime_error("Mimic: Error parsing attribute 'multiplier'!");
 
   return m;
 }
@@ -67,7 +67,7 @@ tinyxml2::XMLElement* writeMimic(const std::shared_ptr<const tesseract::scene_gr
                                  tinyxml2::XMLDocument& doc)
 {
   if (mimic == nullptr)
-    std::throw_with_nested(std::runtime_error("Mimic Joint is nullptr and cannot be converted to XML"));
+    throw std::runtime_error("Mimic Joint is nullptr and cannot be converted to XML");
   tinyxml2::XMLElement* xml_element = doc.NewElement(MIMIC_ELEMENT_NAME.data());
 
   xml_element->SetAttribute("joint", mimic->joint_id.name().c_str());

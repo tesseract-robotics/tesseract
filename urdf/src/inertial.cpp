@@ -55,32 +55,32 @@ tesseract::scene_graph::Inertial::Ptr parseInertial(const tinyxml2::XMLElement* 
 
   const tinyxml2::XMLElement* mass = xml_element->FirstChildElement("mass");
   if (mass == nullptr)
-    std::throw_with_nested(std::runtime_error("Inertial: Missing element 'mass'!"));
+    throw std::runtime_error("Inertial: Missing element 'mass'!");
 
   if (mass->QueryDoubleAttribute("value", &(inertial->mass)) != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("Inertial: Missing or failed parsing 'mass' attribute 'value'!"));
+    throw std::runtime_error("Inertial: Missing or failed parsing 'mass' attribute 'value'!");
 
   const tinyxml2::XMLElement* inertia = xml_element->FirstChildElement("inertia");
   if (inertia == nullptr)
-    std::throw_with_nested(std::runtime_error("Inertial: Missing element 'inertia'!"));
+    throw std::runtime_error("Inertial: Missing element 'inertia'!");
 
   if (inertia->QueryDoubleAttribute("ixx", &(inertial->ixx)) != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("Inertial: Missing or failed parsing attribute 'ixx'!"));
+    throw std::runtime_error("Inertial: Missing or failed parsing attribute 'ixx'!");
 
   if (inertia->QueryDoubleAttribute("ixy", &(inertial->ixy)) != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("Inertial: Missing or failed parsing attribute 'ixy'!"));
+    throw std::runtime_error("Inertial: Missing or failed parsing attribute 'ixy'!");
 
   if (inertia->QueryDoubleAttribute("ixz", &(inertial->ixz)) != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("Inertial: Missing or failed parsing attribute 'ixz'!"));
+    throw std::runtime_error("Inertial: Missing or failed parsing attribute 'ixz'!");
 
   if (inertia->QueryDoubleAttribute("iyy", &(inertial->iyy)) != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("Inertial: Missing or failed parsing attribute 'iyy'!"));
+    throw std::runtime_error("Inertial: Missing or failed parsing attribute 'iyy'!");
 
   if (inertia->QueryDoubleAttribute("iyz", &(inertial->iyz)) != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("Inertial: Missing or failed parsing attribute 'iyz'!"));
+    throw std::runtime_error("Inertial: Missing or failed parsing attribute 'iyz'!");
 
   if (inertia->QueryDoubleAttribute("izz", &(inertial->izz)) != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("Inertial: Missing or failed parsing attribute 'izz'!"));
+    throw std::runtime_error("Inertial: Missing or failed parsing attribute 'izz'!");
 
   return inertial;
 }
@@ -89,7 +89,7 @@ tinyxml2::XMLElement* writeInertial(const std::shared_ptr<const tesseract::scene
                                     tinyxml2::XMLDocument& doc)
 {
   if (inertial == nullptr)
-    std::throw_with_nested(std::runtime_error("Inertial is nullptr and cannot be converted to XML"));
+    throw std::runtime_error("Inertial is nullptr and cannot be converted to XML");
   tinyxml2::XMLElement* xml_element = doc.NewElement(INERTIAL_ELEMENT_NAME.data());
 
   if (!inertial->origin.matrix().isIdentity(std::numeric_limits<double>::epsilon()))

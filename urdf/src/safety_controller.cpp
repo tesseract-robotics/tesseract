@@ -40,7 +40,7 @@ tesseract::scene_graph::JointSafety::Ptr parseSafetyController(const tinyxml2::X
 {
   auto s = std::make_shared<tesseract::scene_graph::JointSafety>();
   if (xml_element->QueryDoubleAttribute("k_velocity", &(s->k_velocity)) != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("SafetyController: Missing or failed to parse attribute 'k_velocity'!"));
+    throw std::runtime_error("SafetyController: Missing or failed to parse attribute 'k_velocity'!");
 
   if (xml_element->Attribute("soft_upper_limit") == nullptr && xml_element->Attribute("soft_lower_limit") == nullptr &&
       xml_element->Attribute("k_position") == nullptr)
@@ -75,7 +75,7 @@ tinyxml2::XMLElement* writeSafetyController(const std::shared_ptr<const tesserac
                                             tinyxml2::XMLDocument& doc)
 {
   if (safety == nullptr)
-    std::throw_with_nested(std::runtime_error("Safety Controller is nullptr and cannot be converted to XML"));
+    throw std::runtime_error("Safety Controller is nullptr and cannot be converted to XML");
   tinyxml2::XMLElement* xml_element = doc.NewElement(SAFETY_CONTROLLER_ELEMENT_NAME.data());
 
   xml_element->SetAttribute("k_velocity", toString(safety->k_velocity).c_str());

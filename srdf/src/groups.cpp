@@ -55,7 +55,7 @@ parseGroups(const tesseract::scene_graph::SceneGraph& scene_graph,
     std::string group_name;
     int status = tesseract::common::QueryStringAttributeRequired(xml_element, "name", group_name);
     if (status != tinyxml2::XML_SUCCESS)
-      std::throw_with_nested(std::runtime_error("Group: Missing or failed to parse attribute 'name'!"));
+      throw std::runtime_error("Group: Missing or failed to parse attribute 'name'!");
 
     std::vector<tesseract::common::LinkId> links;
     std::vector<tesseract::common::JointId> joints;
@@ -68,12 +68,12 @@ parseGroups(const tesseract::scene_graph::SceneGraph& scene_graph,
       std::string link_name;
       int status = tesseract::common::QueryStringAttributeRequired(link_xml, "name", link_name);
       if (status != tinyxml2::XML_SUCCESS)
-        std::throw_with_nested(std::runtime_error(
-            strFormat("Group: '%s' link element is missing or failed to parse attribute 'name'!", group_name.c_str())));
+        throw std::runtime_error(
+            strFormat("Group: '%s' link element is missing or failed to parse attribute 'name'!", group_name.c_str()));
 
       if (!scene_graph.getLink(common::LinkId(link_name)))
-        std::throw_with_nested(std::runtime_error(strFormat(
-            "Group: '%s' link '%s' is not known to the Scene Graph!", group_name.c_str(), link_name.c_str())));
+        throw std::runtime_error(
+            strFormat("Group: '%s' link '%s' is not known to the Scene Graph!", group_name.c_str(), link_name.c_str()));
 
       links.emplace_back(link_name);
     }
@@ -85,13 +85,13 @@ parseGroups(const tesseract::scene_graph::SceneGraph& scene_graph,
       std::string joint_name;
       int status = tesseract::common::QueryStringAttributeRequired(joint_xml, "name", joint_name);
       if (status != tinyxml2::XML_SUCCESS)
-        std::throw_with_nested(std::runtime_error(strFormat("Group: '%s' joint element is missing or failed to parse "
-                                                            "attribute 'name'!",
-                                                            group_name.c_str())));
+        throw std::runtime_error(strFormat("Group: '%s' joint element is missing or failed to parse "
+                                           "attribute 'name'!",
+                                           group_name.c_str()));
 
       if (!scene_graph.getJoint(common::JointId(joint_name)))
-        std::throw_with_nested(std::runtime_error(strFormat(
-            "Group: '%s' joint '%s' is not known to the Scene Graph!", group_name.c_str(), joint_name.c_str())));
+        throw std::runtime_error(strFormat(
+            "Group: '%s' joint '%s' is not known to the Scene Graph!", group_name.c_str(), joint_name.c_str()));
 
       joints.emplace_back(joint_name);
     }
@@ -103,29 +103,29 @@ parseGroups(const tesseract::scene_graph::SceneGraph& scene_graph,
       std::string base_link_name, tip_link_name;
       int status = tesseract::common::QueryStringAttributeRequired(chain_xml, "base_link", base_link_name);
       if (status != tinyxml2::XML_SUCCESS)
-        std::throw_with_nested(std::runtime_error(strFormat("Group: '%s' chain element is missing or failed to parse "
-                                                            "attribute "
-                                                            "'base_link'!",
-                                                            group_name.c_str())));
+        throw std::runtime_error(strFormat("Group: '%s' chain element is missing or failed to parse "
+                                           "attribute "
+                                           "'base_link'!",
+                                           group_name.c_str()));
 
       status = tesseract::common::QueryStringAttributeRequired(chain_xml, "tip_link", tip_link_name);
       if (status != tinyxml2::XML_SUCCESS)
-        std::throw_with_nested(std::runtime_error(strFormat("Group: '%s' chain element is missing or failed to parse "
-                                                            "attribute "
-                                                            "'tip_link'!",
-                                                            group_name.c_str())));
+        throw std::runtime_error(strFormat("Group: '%s' chain element is missing or failed to parse "
+                                           "attribute "
+                                           "'tip_link'!",
+                                           group_name.c_str()));
 
       if (!scene_graph.getLink(common::LinkId(base_link_name)))
-        std::throw_with_nested(std::runtime_error(strFormat("Group: '%s' chain element base link '%s' is not known to "
-                                                            "the Scene Graph!",
-                                                            group_name.c_str(),
-                                                            base_link_name.c_str())));
+        throw std::runtime_error(strFormat("Group: '%s' chain element base link '%s' is not known to "
+                                           "the Scene Graph!",
+                                           group_name.c_str(),
+                                           base_link_name.c_str()));
 
       if (!scene_graph.getLink(common::LinkId(tip_link_name)))
-        std::throw_with_nested(std::runtime_error(strFormat("Group: '%s' chain element tip link '%s' is not known to "
-                                                            "the Scene Graph!",
-                                                            group_name.c_str(),
-                                                            tip_link_name.c_str())));
+        throw std::runtime_error(strFormat("Group: '%s' chain element tip link '%s' is not known to "
+                                           "the Scene Graph!",
+                                           group_name.c_str(),
+                                           tip_link_name.c_str()));
 
       chains.emplace_back(base_link_name, tip_link_name);
     }
@@ -147,8 +147,7 @@ parseGroups(const tesseract::scene_graph::SceneGraph& scene_graph,
     }
     else
     {
-      std::throw_with_nested(
-          std::runtime_error(strFormat("Group: '%s' is empty or multiple types were provided!", group_name.c_str())));
+      throw std::runtime_error(strFormat("Group: '%s' is empty or multiple types were provided!", group_name.c_str()));
     }
   }
 

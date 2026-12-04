@@ -47,23 +47,23 @@ tesseract::geometry::Octree::Ptr parseOctree(const tinyxml2::XMLElement* xml_ele
 {
   std::string filename;
   if (tesseract::common::QueryStringAttribute(xml_element, "filename", filename) != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("Octree: Missing or failed parsing attribute 'filename'!"));
+    throw std::runtime_error("Octree: Missing or failed parsing attribute 'filename'!");
 
   tesseract::common::Resource::Ptr resource = locator.locateResource(filename);
   if (!resource || !resource->isFile())
-    std::throw_with_nested(std::runtime_error("Octree: Missing resource '" + filename + "'!"));
+    throw std::runtime_error("Octree: Missing resource '" + filename + "'!");
 
   auto ot = std::make_shared<octomap::OcTree>(resource->getFilePath());
 
   if (ot == nullptr || ot->size() == 0)
-    std::throw_with_nested(std::runtime_error("Octree: Error importing from '" + filename + "'!"));
+    throw std::runtime_error("Octree: Error importing from '" + filename + "'!");
 
   if (prune)
     tesseract::geometry::Octree::prune(*ot);
 
   auto geom = std::make_shared<tesseract::geometry::Octree>(ot, shape_type, prune);
   if (geom == nullptr)
-    std::throw_with_nested(std::runtime_error("Octree: Error creating octree geometry type from octomap::octree!"));
+    throw std::runtime_error("Octree: Error creating octree geometry type from octomap::octree!");
 
   return geom;
 }
@@ -74,7 +74,7 @@ tinyxml2::XMLElement* writeOctree(const tesseract::geometry::Octree::ConstPtr& o
                                   const std::string& filename)
 {
   if (octree == nullptr)
-    std::throw_with_nested(std::runtime_error("Octree is nullptr and cannot be converted to XML"));
+    throw std::runtime_error("Octree is nullptr and cannot be converted to XML");
   tinyxml2::XMLElement* xml_element = doc.NewElement(OCTREE_ELEMENT_NAME.data());
 
   std::string filepath = trailingSlash(package_path) + noLeadingSlash(filename);
@@ -84,7 +84,7 @@ tinyxml2::XMLElement* writeOctree(const tesseract::geometry::Octree::ConstPtr& o
   std::shared_ptr<octomap::OcTree> underlying_tree = std::make_shared<octomap::OcTree>(*(octree->getOctree()));
 
   if (!underlying_tree->writeBinary(filepath))
-    std::throw_with_nested(std::runtime_error("Could not write octree to file `" + filepath + "`!"));
+    throw std::runtime_error("Could not write octree to file `" + filepath + "`!");
 
   xml_element->SetAttribute("filename", makeURDFFilePath(package_path, filename).c_str());
 

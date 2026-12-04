@@ -62,7 +62,7 @@ public:
 
   /**
    * @brief Load Model given a filename
-   * @throws std::nested_exception if an error occurs during parsing srdf
+   * @throws std::runtime_error if an error occurs during parsing srdf
    */
   void initFile(const tesseract::scene_graph::SceneGraph& scene_graph,
                 const std::string& filename,
@@ -70,7 +70,7 @@ public:
 
   /**
    * @brief Load Model from a XML-string
-   * @throws std::nested_exception if an error occurs during parsing srdf
+   * @throws std::runtime_error if an error occurs during parsing srdf
    */
   void initString(const tesseract::scene_graph::SceneGraph& scene_graph,
                   const std::string& xmlstring,

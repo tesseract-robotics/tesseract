@@ -41,8 +41,7 @@ namespace tesseract::urdf
  * @brief Parse a URDF string into a Tesseract Scene Graph
  * @param urdf_xml_string URDF xml string
  * @param locator The resource locator function
- * @throws std::nested_exception Thrown if error occurs during parsing. Use printNestedException to print contents of
- * the nested exception.
+ * @throws std::runtime_error Thrown if an error occurs during parsing
  * @return Tesseract Scene Graph, nullptr if failed to parse URDF
  */
 std::unique_ptr<tesseract::scene_graph::SceneGraph> parseURDFString(const std::string& urdf_xml_string,
@@ -52,8 +51,7 @@ std::unique_ptr<tesseract::scene_graph::SceneGraph> parseURDFString(const std::s
  * @brief Parse a URDF file into a Tesseract Scene Graph
  * @param URDF file path
  * @param The resource locator function
- * @throws std::nested_exception Thrown if error occurs during parsing. Use printNestedException to print contents of
- * the nested exception.
+ * @throws std::runtime_error Thrown if an error occurs during parsing
  * @return Tesseract Scene Graph, nullptr if failed to parse URDF
  */
 std::unique_ptr<tesseract::scene_graph::SceneGraph> parseURDFFile(const std::string& path,
@@ -85,7 +83,7 @@ struct SplitJointResult
  *
  * @todo Replace with native multi-variable joints (cf. moveit::core::PlanarJointModel) in the state solver
  * @param joint Input joint
- * @throws std::nested_exception if the joint is null, or a planar joint that is a mimic joint, has a zero length
+ * @throws std::runtime_error if the joint is null, or a planar joint that is a mimic joint, has a zero length
  * axis, or has missing, non-finite or inverted (lower > upper) limits
  * @return The links and joints to add to the scene graph in place of the input joint
  */

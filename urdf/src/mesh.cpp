@@ -49,7 +49,7 @@ std::vector<tesseract::geometry::PolygonMesh::Ptr> parseMesh(const tinyxml2::XML
 {
   std::string filename;
   if (tesseract::common::QueryStringAttribute(xml_element, "filename", filename) != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("Mesh: Missing or failed parsing attribute 'filename'!"));
+    throw std::runtime_error("Mesh: Missing or failed parsing attribute 'filename'!");
 
   std::string scale_string;
   Eigen::Vector3d scale(1, 1, 1);
@@ -58,7 +58,7 @@ std::vector<tesseract::geometry::PolygonMesh::Ptr> parseMesh(const tinyxml2::XML
     std::vector<std::string> tokens;
     boost::split(tokens, scale_string, boost::is_any_of(" "), boost::token_compress_on);
     if (tokens.size() != 3 || !tesseract::common::isNumeric(tokens))
-      std::throw_with_nested(std::runtime_error("Mesh: Failed parsing attribute 'scale'!"));
+      throw std::runtime_error("Mesh: Failed parsing attribute 'scale'!");
 
     double sx{ 0 }, sy{ 0 }, sz{ 0 };
     // No need to check return values because the tokens are verified above
@@ -67,13 +67,13 @@ std::vector<tesseract::geometry::PolygonMesh::Ptr> parseMesh(const tinyxml2::XML
     tesseract::common::toNumeric<double>(tokens[2], sz);
 
     if (!(sx > 0))
-      std::throw_with_nested(std::runtime_error("Mesh: Scale x value is not greater than zero!"));
+      throw std::runtime_error("Mesh: Scale x value is not greater than zero!");
 
     if (!(sy > 0))
-      std::throw_with_nested(std::runtime_error("Mesh: Scale y value is not greater than zero!"));
+      throw std::runtime_error("Mesh: Scale y value is not greater than zero!");
 
     if (!(sz > 0))
-      std::throw_with_nested(std::runtime_error("Mesh: Scale z value is not greater than zero!"));
+      throw std::runtime_error("Mesh: Scale z value is not greater than zero!");
 
     scale = Eigen::Vector3d(sx, sy, sz);
   }
@@ -88,7 +88,7 @@ std::vector<tesseract::geometry::PolygonMesh::Ptr> parseMesh(const tinyxml2::XML
         locator.locateResource(filename), scale, true, false);
 
   if (meshes.empty())
-    std::throw_with_nested(std::runtime_error("Mesh: Error importing meshes from filename: '" + filename + "'!"));
+    throw std::runtime_error("Mesh: Error importing meshes from filename: '" + filename + "'!");
 
   bool make_convex_override = false;
   auto make_convex_override_status = xml_element->QueryBoolAttribute("tesseract:make_convex", &make_convex_override);
@@ -97,7 +97,7 @@ std::vector<tesseract::geometry::PolygonMesh::Ptr> parseMesh(const tinyxml2::XML
     // Make convex override attribute is specified
     // Check that it was loaded successfully
     if (make_convex_override_status != tinyxml2::XML_SUCCESS)
-      std::throw_with_nested(std::runtime_error("Mesh: Failed to parse attribute 'tesseract:make_convex'"));
+      throw std::runtime_error("Mesh: Failed to parse attribute 'tesseract:make_convex'");
 
     // Override the global make_convex flag with the value from the attribute
     make_convex = make_convex_override;
@@ -132,7 +132,7 @@ tinyxml2::XMLElement* writeMesh(const std::shared_ptr<const tesseract::geometry:
                                 const std::string& filename)
 {
   if (mesh == nullptr)
-    std::throw_with_nested(std::runtime_error("Mesh is nullptr and cannot be converted to XML"));
+    throw std::runtime_error("Mesh is nullptr and cannot be converted to XML");
   tinyxml2::XMLElement* xml_element = doc.NewElement(MESH_ELEMENT_NAME.data());
   Eigen::IOFormat eigen_format(Eigen::StreamPrecision, Eigen::DontAlignCols, " ", " ");
 

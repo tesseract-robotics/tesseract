@@ -26,6 +26,26 @@ validated `PropertyTree`, instead of overriding `create()` with a raw `YAML::Nod
 remain source-compatible. Invalid configurations throw `PropertyTreeValidationError`, whose `errors()` member contains
 all diagnostics.
 
+## URDF and SRDF Parsing Exceptions
+
+`parseURDFString()`, `parseURDFFile()`, `SRDFModel::initFile()` and `SRDFModel::initString()` throw
+`std::runtime_error`. Previously every exception they threw also derived from `std::nested_exception`, even when there
+was no underlying cause to nest. Now only errors that wrap an underlying cause do. Code that catches
+`std::nested_exception` will no longer catch errors such as a missing file or a missing `robot` element. Catch
+`std::runtime_error` or `std::exception` instead, and use `tesseract::common::printNestedException()` to print the
+full chain:
+
+```cpp
+try
+{
+  auto scene_graph = tesseract::urdf::parseURDFFile(path, locator);
+}
+catch (const std::exception& e)
+{
+  tesseract::common::printNestedException(e);
+}
+```
+
 ## Single Package with Components
 
 Previously, tesseract was split into many separate CMake packages (`tesseract_common`, `tesseract_collision`, `tesseract_kinematics`, etc.). Now it is a **single CMake package** called `tesseract` with components.

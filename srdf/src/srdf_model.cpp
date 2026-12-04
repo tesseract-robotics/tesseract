@@ -79,7 +79,7 @@ void SRDFModel::initFile(const tesseract::scene_graph::SceneGraph& scene_graph,
   }
   else
   {
-    std::throw_with_nested(std::runtime_error("SRDF: Failed to open file '" + filename + "'!"));
+    throw std::runtime_error("SRDF: Failed to open file '" + filename + "'!");
   }
 }
 
@@ -90,21 +90,21 @@ void SRDFModel::initString(const tesseract::scene_graph::SceneGraph& scene_graph
   tinyxml2::XMLDocument xml_doc;
   int status = xml_doc.Parse(xmlstring.c_str());
   if (status != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("SRDF: Failed to create XMLDocument from xml string!"));
+    throw std::runtime_error("SRDF: Failed to create XMLDocument from xml string!");
 
   clear();
 
   const tinyxml2::XMLElement* srdf_xml = xml_doc.FirstChildElement("robot");
   if (srdf_xml == nullptr)
-    std::throw_with_nested(std::runtime_error("SRDF: Missing 'robot' element in the xml file!"));
+    throw std::runtime_error("SRDF: Missing 'robot' element in the xml file!");
 
   if (srdf_xml == nullptr || std::strncmp(srdf_xml->Name(), "robot", 5) != 0)
-    std::throw_with_nested(std::runtime_error("SRDF: Missing 'robot' element in the xml file!"));  // LCOV_EXCL_LINE
+    throw std::runtime_error("SRDF: Missing 'robot' element in the xml file!");  // LCOV_EXCL_LINE
 
   // get the robot name
   status = tesseract::common::QueryStringAttributeRequired(srdf_xml, "name", name);
   if (status != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("SRDF: Missing or failed to parse attribute 'name'!"));
+    throw std::runtime_error("SRDF: Missing or failed to parse attribute 'name'!");
 
   if (name != scene_graph.getName())
     TESSERACT_LOG_ERROR("Semantic description is not specified for the same robot as the URDF");
@@ -113,14 +113,14 @@ void SRDFModel::initString(const tesseract::scene_graph::SceneGraph& scene_graph
   status = tesseract::common::QueryStringAttribute(srdf_xml, "version", version_string);
   if (status != tinyxml2::XML_NO_ATTRIBUTE && status != tinyxml2::XML_SUCCESS)
   {
-    std::throw_with_nested(std::runtime_error("SRDF: Failed to parse attribute 'version'!"));  // LCOV_EXCL_LINE
+    throw std::runtime_error("SRDF: Failed to parse attribute 'version'!");  // LCOV_EXCL_LINE
   }
-  else if (status != tinyxml2::XML_NO_ATTRIBUTE)
+  if (status != tinyxml2::XML_NO_ATTRIBUTE)
   {
     std::vector<std::string> tokens;
     boost::split(tokens, version_string, boost::is_any_of("."), boost::token_compress_on);
     if (tokens.size() < 2 || tokens.size() > 3 || !tesseract::common::isNumeric(tokens))
-      std::throw_with_nested(std::runtime_error("SRDF: Failed to parse attribute 'version'!"));
+      throw std::runtime_error("SRDF: Failed to parse attribute 'version'!");
 
     tesseract::common::toNumeric<int>(tokens[0], version[0]);
     tesseract::common::toNumeric<int>(tokens[1], version[1]);

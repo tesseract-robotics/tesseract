@@ -43,29 +43,29 @@ tesseract::scene_graph::JointLimits::Ptr parseLimits(const tinyxml2::XMLElement*
 
   int status = xml_element->QueryDoubleAttribute("lower", &(limits->lower));
   if (status != tinyxml2::XML_NO_ATTRIBUTE && status != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("Limits: Missing or failed to parse attribute 'lower'!"));
+    throw std::runtime_error("Limits: Missing or failed to parse attribute 'lower'!");
 
   status = xml_element->QueryDoubleAttribute("upper", &(limits->upper));
   if (status != tinyxml2::XML_NO_ATTRIBUTE && status != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("Limits: Missing or failed to parse attribute 'upper'!"));
+    throw std::runtime_error("Limits: Missing or failed to parse attribute 'upper'!");
 
   if (xml_element->QueryDoubleAttribute("effort", &(limits->effort)) != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("Limits: Missing or failed to parse attribute 'effort'!"));
+    throw std::runtime_error("Limits: Missing or failed to parse attribute 'effort'!");
 
   if (xml_element->QueryDoubleAttribute("velocity", &(limits->velocity)) != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("Limits: Missing or failed to parse attribute 'velocity'!"));
+    throw std::runtime_error("Limits: Missing or failed to parse attribute 'velocity'!");
 
   status = xml_element->QueryDoubleAttribute("acceleration", &(limits->acceleration));
   if (status == tinyxml2::XML_NO_ATTRIBUTE)
     limits->acceleration = 0.5 * limits->velocity;
   else if (status != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("Limits: Failed to parse attribute 'acceleration'!"));
+    throw std::runtime_error("Limits: Failed to parse attribute 'acceleration'!");
 
   status = xml_element->QueryDoubleAttribute("jerk", &(limits->jerk));
   if (status == tinyxml2::XML_NO_ATTRIBUTE)
     limits->jerk = 1000;
   else if (status != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("Limits: Failed to parse attribute 'jerk'!"));
+    throw std::runtime_error("Limits: Failed to parse attribute 'jerk'!");
 
   return limits;
 }
@@ -74,7 +74,7 @@ tinyxml2::XMLElement* writeLimits(const std::shared_ptr<const tesseract::scene_g
                                   tinyxml2::XMLDocument& doc)
 {
   if (limits == nullptr)
-    std::throw_with_nested(std::runtime_error("Limits are nullptr and cannot be converted to XML"));
+    throw std::runtime_error("Limits are nullptr and cannot be converted to XML");
   tinyxml2::XMLElement* xml_element = doc.NewElement(LIMITS_ELEMENT_NAME.data());
 
   // if upper and lower are both zero, don't write it.  This should only happen for continuous joints.

@@ -45,20 +45,19 @@ std::filesystem::path parseConfigFilePath(const tesseract::common::ResourceLocat
   std::string filename;
   int status = tesseract::common::QueryStringAttributeRequired(xml_element, "filename", filename);
   if (status != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error(std::string(xml_element->Value()) + ": Missing or failed to parse "
-                                                                                  "'filename' attribute."));
+    throw std::runtime_error(std::string(xml_element->Value()) + ": Missing or failed to parse "
+                                                                 "'filename' attribute.");
 
   tesseract::common::Resource::Ptr resource = locator.locateResource(filename);
   if (resource == nullptr)
-    std::throw_with_nested(
-        std::runtime_error(std::string(xml_element->Value()) + ": Failed to locate resource '" + filename + "'."));
+    throw std::runtime_error(std::string(xml_element->Value()) + ": Failed to locate resource '" + filename + "'.");
 
   std::filesystem::path file_path(resource->getFilePath());
   if (!std::filesystem::exists(file_path))
-    std::throw_with_nested(std::runtime_error(std::string(xml_element->Value()) +
-                                              ": config file does not exist: "
-                                              "'" +
-                                              file_path.string() + "'."));
+    throw std::runtime_error(std::string(xml_element->Value()) +
+                             ": config file does not exist: "
+                             "'" +
+                             file_path.string() + "'.");
   return file_path;
 }
 
@@ -90,8 +89,7 @@ tesseract::common::CalibrationInfo parseCalibrationConfig(const tesseract::scene
   for (const auto& cal_joint : info.joints)
   {
     if (scene_graph.getJoint(cal_joint.first) == nullptr)
-      std::throw_with_nested(
-          std::runtime_error("calibration_config: joint '" + cal_joint.first.name() + "' does not exist!"));
+      throw std::runtime_error("calibration_config: joint '" + cal_joint.first.name() + "' does not exist!");
   }
 
   return info;
@@ -120,8 +118,7 @@ tesseract::common::CalibrationInfo parseCalibrationConfig(const tesseract::scene
   for (const auto& cal_joint : info.joints)
   {
     if (scene_graph.getJoint(cal_joint.first) == nullptr)
-      std::throw_with_nested(
-          std::runtime_error("calibration_config: joint '" + cal_joint.first.name() + "' does not exist!"));
+      throw std::runtime_error("calibration_config: joint '" + cal_joint.first.name() + "' does not exist!");
   }
 
   return info;
@@ -151,8 +148,7 @@ tesseract::common::CalibrationInfo parseCalibrationConfig(const tesseract::scene
   for (const auto& cal_joint : info.joints)
   {
     if (scene_graph.getJoint(cal_joint.first) == nullptr)
-      std::throw_with_nested(
-          std::runtime_error("calibration_config: joint '" + cal_joint.first.name() + "' does not exist!"));
+      throw std::runtime_error("calibration_config: joint '" + cal_joint.first.name() + "' does not exist!");
   }
 
   return info;

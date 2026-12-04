@@ -50,11 +50,11 @@ tesseract::common::AllowedCollisionMatrix parseDisabledCollisions(const tesserac
     std::string link1_name, link2_name, reason;
     int status = tesseract::common::QueryStringAttributeRequired(xml_element, "link1", link1_name);
     if (status != tinyxml2::XML_SUCCESS)
-      std::throw_with_nested(std::runtime_error("DisabledCollisions: Missing or failed to parse attribute 'link1'!"));
+      throw std::runtime_error("DisabledCollisions: Missing or failed to parse attribute 'link1'!");
 
     status = tesseract::common::QueryStringAttributeRequired(xml_element, "link2", link2_name);
     if (status != tinyxml2::XML_SUCCESS)
-      std::throw_with_nested(std::runtime_error("DisabledCollisions: Missing or failed to parse attribute 'link2'!"));
+      throw std::runtime_error("DisabledCollisions: Missing or failed to parse attribute 'link2'!");
 
     if (!scene_graph.getLink(common::LinkId(link1_name)))
     {
@@ -70,7 +70,7 @@ tesseract::common::AllowedCollisionMatrix parseDisabledCollisions(const tesserac
     status = tesseract::common::QueryStringAttribute(xml_element, "reason", reason);
     // LCOV_EXCL_START
     if (status != tinyxml2::XML_NO_ATTRIBUTE && status != tinyxml2::XML_SUCCESS)
-      std::throw_with_nested(std::runtime_error("DisabledCollisions: Missing or failed to parse attribute 'reason'!"));
+      throw std::runtime_error("DisabledCollisions: Missing or failed to parse attribute 'reason'!");
     // LCOV_EXCL_STOP
 
     acm.addAllowedCollision(common::LinkId(link1_name), common::LinkId(link2_name), reason);

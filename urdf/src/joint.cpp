@@ -48,7 +48,7 @@ tesseract::scene_graph::Joint::Ptr parseJoint(const tinyxml2::XMLElement* xml_el
   // get joint name
   std::string joint_name;
   if (tesseract::common::QueryStringAttribute(xml_element, "name", joint_name) != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("Joint: Missing or failed parsing attribute 'name'!"));
+    throw std::runtime_error("Joint: Missing or failed parsing attribute 'name'!");
 
   // create joint
   auto j = std::make_shared<tesseract::scene_graph::Joint>(common::JointId(joint_name));
@@ -71,29 +71,27 @@ tesseract::scene_graph::Joint::Ptr parseJoint(const tinyxml2::XMLElement* xml_el
   // get parent link
   const tinyxml2::XMLElement* parent = xml_element->FirstChildElement("parent");
   if (parent == nullptr)
-    std::throw_with_nested(std::runtime_error("Joint: Missing element 'parent' for joint '" + joint_name + "'!"));
+    throw std::runtime_error("Joint: Missing element 'parent' for joint '" + joint_name + "'!");
 
   std::string parent_link_str;
   if (tesseract::common::QueryStringAttribute(parent, "link", parent_link_str) != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(
-        std::runtime_error("Joint: Failed parsing element 'parent' attribute 'link' for joint '" + joint_name + "'!"));
+    throw std::runtime_error("Joint: Failed parsing element 'parent' attribute 'link' for joint '" + joint_name + "'!");
   j->parent_link_id = tesseract::common::LinkId(parent_link_str);
 
   // get child link
   const tinyxml2::XMLElement* child = xml_element->FirstChildElement("child");
   if (child == nullptr)
-    std::throw_with_nested(std::runtime_error("Joint: Missing element 'child' for joint '" + joint_name + "'!"));
+    throw std::runtime_error("Joint: Missing element 'child' for joint '" + joint_name + "'!");
 
   std::string child_link_str;
   if (tesseract::common::QueryStringAttribute(child, "link", child_link_str) != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(
-        std::runtime_error("Joint: Failed parsing element 'child' attribute 'link' for joint '" + joint_name + "'!"));
+    throw std::runtime_error("Joint: Failed parsing element 'child' attribute 'link' for joint '" + joint_name + "'!");
   j->child_link_id = tesseract::common::LinkId(child_link_str);
 
   // get joint type
   std::string joint_type;
   if (tesseract::common::QueryStringAttribute(xml_element, "type", joint_type) != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("Joint: Missing element 'type' for joint '" + joint_name + "'!"));
+    throw std::runtime_error("Joint: Missing element 'type' for joint '" + joint_name + "'!");
 
   if (joint_type == "planar")
     j->type = tesseract::scene_graph::JointType::PLANAR;
@@ -108,8 +106,7 @@ tesseract::scene_graph::Joint::Ptr parseJoint(const tinyxml2::XMLElement* xml_el
   else if (joint_type == "fixed")
     j->type = tesseract::scene_graph::JointType::FIXED;
   else
-    std::throw_with_nested(
-        std::runtime_error("Joint: Invalid joint type '" + joint_type + "' for joint '" + joint_name + "'!"));
+    throw std::runtime_error("Joint: Invalid joint type '" + joint_type + "' for joint '" + joint_name + "'!");
 
   // get joint axis
   if (j->type != tesseract::scene_graph::JointType::FLOATING && j->type != tesseract::scene_graph::JointType::FIXED)
@@ -123,15 +120,15 @@ tesseract::scene_graph::Joint::Ptr parseJoint(const tinyxml2::XMLElement* xml_el
     {
       std::string axis_str;
       if (tesseract::common::QueryStringAttribute(axis, "xyz", axis_str) != tinyxml2::XML_SUCCESS)
-        std::throw_with_nested(
-            std::runtime_error("Joint: Failed parsing element 'axis' attribute 'xyz' for joint '" + joint_name + "'!"));
+        throw std::runtime_error("Joint: Failed parsing element 'axis' attribute 'xyz' for joint '" + joint_name +
+                                 "'!");
 
       std::vector<std::string> tokens;
       boost::split(tokens, axis_str, boost::is_any_of(" "), boost::token_compress_on);
       if (tokens.size() != 3 || !tesseract::common::isNumeric(tokens))
-        std::throw_with_nested(std::runtime_error("Joint: Failed parsing element 'axis' attribute 'xyz' string for "
-                                                  "joint '" +
-                                                  joint_name + "'!"));
+        throw std::runtime_error("Joint: Failed parsing element 'axis' attribute 'xyz' string for "
+                                 "joint '" +
+                                 joint_name + "'!");
 
       double ax{ 0 }, ay{ 0 }, az{ 0 };
       // No need to check return values because the tokens are verified above
@@ -150,7 +147,7 @@ tesseract::scene_graph::Joint::Ptr parseJoint(const tinyxml2::XMLElement* xml_el
   {
     const tinyxml2::XMLElement* limits = xml_element->FirstChildElement("limit");
     if (limits == nullptr && j->type != tesseract::scene_graph::JointType::CONTINUOUS)
-      std::throw_with_nested(std::runtime_error("Joint: Missing element 'limits' for joint '" + joint_name + "'!"));
+      throw std::runtime_error("Joint: Missing element 'limits' for joint '" + joint_name + "'!");
 
     if (limits == nullptr && j->type == tesseract::scene_graph::JointType::CONTINUOUS)
     {
@@ -176,7 +173,7 @@ tesseract::scene_graph::Joint::Ptr parseJoint(const tinyxml2::XMLElement* xml_el
     // See tesseract::urdf::splitJoint.
     const tinyxml2::XMLElement* limits = xml_element->FirstChildElement("limit");
     if (limits == nullptr)
-      std::throw_with_nested(std::runtime_error("Joint: Missing element 'limits' for joint '" + joint_name + "'!"));
+      throw std::runtime_error("Joint: Missing element 'limits' for joint '" + joint_name + "'!");
 
     try
     {
@@ -256,7 +253,7 @@ tinyxml2::XMLElement* writeJoint(const std::shared_ptr<const tesseract::scene_gr
                                  tinyxml2::XMLDocument& doc)
 {
   if (joint == nullptr)
-    std::throw_with_nested(std::runtime_error("Joint is nullptr and cannot be converted to XML"));
+    throw std::runtime_error("Joint is nullptr and cannot be converted to XML");
   tinyxml2::XMLElement* xml_element = doc.NewElement(JOINT_ELEMENT_NAME.data());
 
   // Set the joint name
@@ -293,7 +290,7 @@ tinyxml2::XMLElement* writeJoint(const std::shared_ptr<const tesseract::scene_gr
   else if (joint->type == tesseract::scene_graph::JointType::FIXED)
     xml_element->SetAttribute("type", "fixed");
   else
-    std::throw_with_nested(std::runtime_error("Joint: Invalid joint type for joint '" + joint->getName() + "'!"));
+    throw std::runtime_error("Joint: Invalid joint type for joint '" + joint->getName() + "'!");
 
   // Set joint axis
   if (joint->type != tesseract::scene_graph::JointType::FLOATING &&
@@ -313,10 +310,10 @@ tinyxml2::XMLElement* writeJoint(const std::shared_ptr<const tesseract::scene_gr
       joint->type == tesseract::scene_graph::JointType::PRISMATIC)
   {
     if (joint->limits == nullptr)
-      std::throw_with_nested(std::runtime_error("Joint: Missing limits for joint '" + joint->getName() + "'!"));
+      throw std::runtime_error("Joint: Missing limits for joint '" + joint->getName() + "'!");
     if (tesseract::common::almostEqualRelativeAndAbs(joint->limits->lower, 0.0) &&
         tesseract::common::almostEqualRelativeAndAbs(joint->limits->upper, 0.0))
-      std::throw_with_nested(std::runtime_error("Upper/Lower limits for `" + joint->getName() + "` are both zero!"));
+      throw std::runtime_error("Upper/Lower limits for `" + joint->getName() + "` are both zero!");
 
     tinyxml2::XMLElement* xml_limits = writeLimits(joint->limits, doc);
     xml_element->InsertEndChild(xml_limits);

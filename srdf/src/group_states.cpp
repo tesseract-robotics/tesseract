@@ -49,17 +49,16 @@ GroupJointStates parseGroupStates(const tesseract::scene_graph::SceneGraph& scen
     std::string group_name, state_name;
     int status = tesseract::common::QueryStringAttributeRequired(xml_element, "group", group_name);
     if (status != tinyxml2::XML_SUCCESS)
-      std::throw_with_nested(std::runtime_error("GroupStates: Missing or failed to parse attribute 'group'!"));
+      throw std::runtime_error("GroupStates: Missing or failed to parse attribute 'group'!");
 
     status = tesseract::common::QueryStringAttributeRequired(xml_element, "name", state_name);
     if (status != tinyxml2::XML_SUCCESS)
-      std::throw_with_nested(
-          std::runtime_error("GroupStates: Failed to parse attribute 'name' for group '" + group_name + "'!"));
+      throw std::runtime_error("GroupStates: Failed to parse attribute 'name' for group '" + group_name + "'!");
 
     bool found = group_names.find(group_name) != group_names.end();
     if (!found)
-      std::throw_with_nested(std::runtime_error(tesseract::common::strFormat(
-          "GroupStates: State '%s' group '%s' does not exist!", state_name.c_str(), group_name.c_str())));
+      throw std::runtime_error(tesseract::common::strFormat(
+          "GroupStates: State '%s' group '%s' does not exist!", state_name.c_str(), group_name.c_str()));
 
     GroupsJointState joint_state;
 
@@ -71,42 +70,42 @@ GroupJointStates parseGroupStates(const tesseract::scene_graph::SceneGraph& scen
       double joint_value{ 0 };
       status = tesseract::common::QueryStringAttributeRequired(joint_xml, "name", joint_name);
       if (status != tinyxml2::XML_SUCCESS)
-        std::throw_with_nested(std::runtime_error(tesseract::common::strFormat("GroupStates: Missing or failed to "
-                                                                               "parse "
-                                                                               "attribute 'name' from joint element "
-                                                                               "for "
-                                                                               "state '%s' in group '%s'!",
-                                                                               state_name.c_str(),
-                                                                               group_name.c_str())));
+        throw std::runtime_error(tesseract::common::strFormat("GroupStates: Missing or failed to "
+                                                              "parse "
+                                                              "attribute 'name' from joint element "
+                                                              "for "
+                                                              "state '%s' in group '%s'!",
+                                                              state_name.c_str(),
+                                                              group_name.c_str()));
       auto joint_id = tesseract::common::JointId(joint_name);
 
       if (!scene_graph.getJoint(joint_id))
-        std::throw_with_nested(std::runtime_error(tesseract::common::strFormat("GroupStates: State '%s' for group '%s' "
-                                                                               "joint name '%s' is not know to the "
-                                                                               "URDF!",
-                                                                               state_name.c_str(),
-                                                                               group_name.c_str(),
-                                                                               joint_name.c_str())));
+        throw std::runtime_error(tesseract::common::strFormat("GroupStates: State '%s' for group '%s' "
+                                                              "joint name '%s' is not know to the "
+                                                              "URDF!",
+                                                              state_name.c_str(),
+                                                              group_name.c_str(),
+                                                              joint_name.c_str()));
 
       status = tesseract::common::QueryDoubleAttributeRequired(joint_xml, "value", joint_value);
       if (status != tinyxml2::XML_SUCCESS)
-        std::throw_with_nested(std::runtime_error(tesseract::common::strFormat("GroupStates: State '%s' for group '%s' "
-                                                                               "joint element with joint name '%s' is "
-                                                                               "missing or failed to parse attribute "
-                                                                               "'value'!",
-                                                                               state_name.c_str(),
-                                                                               group_name.c_str(),
-                                                                               joint_name.c_str())));
+        throw std::runtime_error(tesseract::common::strFormat("GroupStates: State '%s' for group '%s' "
+                                                              "joint element with joint name '%s' is "
+                                                              "missing or failed to parse attribute "
+                                                              "'value'!",
+                                                              state_name.c_str(),
+                                                              group_name.c_str(),
+                                                              joint_name.c_str()));
 
       joint_state[joint_id] = joint_value;
     }
 
     if (joint_state.empty())
-      std::throw_with_nested(std::runtime_error(tesseract::common::strFormat("GroupStates: State '%s' for group '%s' "
-                                                                             "is "
-                                                                             "missing joint elements!",
-                                                                             state_name.c_str(),
-                                                                             group_name.c_str())));
+      throw std::runtime_error(tesseract::common::strFormat("GroupStates: State '%s' for group '%s' "
+                                                            "is "
+                                                            "missing joint elements!",
+                                                            state_name.c_str(),
+                                                            group_name.c_str()));
 
     auto gs = group_states.find(group_name);
     if (gs == group_states.end())

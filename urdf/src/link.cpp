@@ -50,7 +50,7 @@ parseLink(const tinyxml2::XMLElement* xml_element,
 {
   std::string link_name;
   if (tesseract::common::QueryStringAttribute(xml_element, "name", link_name) != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("Link: Missing or failed parsing attribute 'name'!"));
+    throw std::runtime_error("Link: Missing or failed parsing attribute 'name'!");
 
   auto l = std::make_shared<tesseract::scene_graph::Link>(common::LinkId(link_name));
 
@@ -112,7 +112,7 @@ tinyxml2::XMLElement* writeLink(const std::shared_ptr<const tesseract::scene_gra
                                 const std::string& package_path)
 {
   if (link == nullptr)
-    std::throw_with_nested(std::runtime_error("Link is nullptr and cannot be converted to XML"));
+    throw std::runtime_error("Link is nullptr and cannot be converted to XML");
   tinyxml2::XMLElement* xml_element = doc.NewElement(LINK_ELEMENT_NAME.data());
 
   // Set name
