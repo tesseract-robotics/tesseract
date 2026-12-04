@@ -143,7 +143,7 @@ void writeMeshToFile(const std::shared_ptr<const tesseract::geometry::PolygonMes
 {
   if (!tesseract::common::writeSimplePlyFile(
           filepath, *(mesh->getVertices()), *(mesh->getFaces()), mesh->getFaceCount()))
-    std::throw_with_nested(std::runtime_error("Could not export file"));
+    throw std::runtime_error("Could not export file");
 
   /* Option to use the Assimp code if errors are resolved.
   aiScene scene = createAssetFromMesh(mesh);

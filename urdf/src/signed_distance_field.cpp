@@ -67,7 +67,7 @@ bool parseBandClamp(const tinyxml2::XMLElement* element, double& band_clamp)
   if (tesseract::common::QueryStringAttribute(element, "band_clamp", clamp_string) != tinyxml2::XML_SUCCESS)
     return false;
   if (!tesseract::common::isNumeric(clamp_string) || !tesseract::common::toNumeric<double>(clamp_string, band_clamp))
-    std::throw_with_nested(std::runtime_error("SignedDistanceField: Failed parsing attribute 'band_clamp'!"));
+    throw std::runtime_error("SignedDistanceField: Failed parsing attribute 'band_clamp'!");
   return true;
 }
 
@@ -87,7 +87,7 @@ parseSignedDistanceField(const tinyxml2::XMLElement* xml_element, const tesserac
 {
   std::string filename;
   if (tesseract::common::QueryStringAttribute(xml_element, "filename", filename) != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("SignedDistanceField: Missing or failed parsing attribute 'filename'!"));
+    throw std::runtime_error("SignedDistanceField: Missing or failed parsing attribute 'filename'!");
 
   std::string scale_string;
   Eigen::Vector3d scale(1, 1, 1);
@@ -96,7 +96,7 @@ parseSignedDistanceField(const tinyxml2::XMLElement* xml_element, const tesserac
     std::vector<std::string> tokens;
     boost::split(tokens, scale_string, boost::is_any_of(" "), boost::token_compress_on);
     if (tokens.size() != 3 || !tesseract::common::isNumeric(tokens))
-      std::throw_with_nested(std::runtime_error("SignedDistanceField: Failed parsing attribute 'scale'!"));
+      throw std::runtime_error("SignedDistanceField: Failed parsing attribute 'scale'!");
 
     double sx{ 0 }, sy{ 0 }, sz{ 0 };
     // No need to check return values because the tokens are verified above
@@ -105,13 +105,13 @@ parseSignedDistanceField(const tinyxml2::XMLElement* xml_element, const tesserac
     tesseract::common::toNumeric<double>(tokens[2], sz);
 
     if (!(sx > 0))
-      std::throw_with_nested(std::runtime_error("SignedDistanceField: Scale x is not greater than zero!"));
+      throw std::runtime_error("SignedDistanceField: Scale x is not greater than zero!");
 
     if (!(sy > 0))
-      std::throw_with_nested(std::runtime_error("SignedDistanceField: Scale y is not greater than zero!"));
+      throw std::runtime_error("SignedDistanceField: Scale y is not greater than zero!");
 
     if (!(sz > 0))
-      std::throw_with_nested(std::runtime_error("SignedDistanceField: Scale z is not greater than zero!"));
+      throw std::runtime_error("SignedDistanceField: Scale z is not greater than zero!");
 
     scale = Eigen::Vector3d(sx, sy, sz);
   }
@@ -145,26 +145,26 @@ parseSignedDistanceField(const tinyxml2::XMLElement* xml_element, const tesserac
     std::string index_string;
     level.by_index = tesseract::common::QueryStringAttribute(child, "index", index_string) == tinyxml2::XML_SUCCESS;
     if (named == level.by_index)
-      std::throw_with_nested(std::runtime_error("SignedDistanceField: a level needs exactly one of 'grid' and "
-                                                "'index'!"));
+      throw std::runtime_error("SignedDistanceField: a level needs exactly one of 'grid' and "
+                               "'index'!");
     int index{ -1 };
     if (level.by_index && (!tesseract::common::toNumeric<int>(index_string, index) || index < 0))
-      std::throw_with_nested(std::runtime_error("SignedDistanceField: Failed parsing level attribute 'index'!"));
+      throw std::runtime_error("SignedDistanceField: Failed parsing level attribute 'index'!");
     level.index = static_cast<std::size_t>(index);
     parseBandClamp(child, level.band_clamp);
     level_specs.push_back(level);
   }
   if (!level_specs.empty() && sparse)
-    std::throw_with_nested(std::runtime_error("SignedDistanceField: 'grid' and 'band_clamp' belong on the levels of a "
-                                              "multi-level field!"));
+    throw std::runtime_error("SignedDistanceField: 'grid' and 'band_clamp' belong on the levels of a "
+                             "multi-level field!");
 
   tesseract::common::Resource::Ptr resource = locator.locateResource(filename);
   if (resource == nullptr)
-    std::throw_with_nested(std::runtime_error("SignedDistanceField: Missing resource '" + filename + "'!"));
+    throw std::runtime_error("SignedDistanceField: Missing resource '" + filename + "'!");
 
   const std::vector<std::uint8_t> data = resource->getResourceContents();
   if (data.empty())
-    std::throw_with_nested(std::runtime_error("SignedDistanceField: Error importing from '" + filename + "'!"));
+    throw std::runtime_error("SignedDistanceField: Error importing from '" + filename + "'!");
 
   tesseract::geometry::SignedDistanceField::Ptr geom;
   try
@@ -206,7 +206,7 @@ tinyxml2::XMLElement* writeSignedDistanceField(const tesseract::geometry::Signed
                                                const std::string& filename)
 {
   if (sdf == nullptr)
-    std::throw_with_nested(std::runtime_error("Signed distance field is nullptr and cannot be converted to XML"));
+    throw std::runtime_error("Signed distance field is nullptr and cannot be converted to XML");
   tinyxml2::XMLElement* xml_element = doc.NewElement(SIGNED_DISTANCE_FIELD_ELEMENT_NAME.data());
   Eigen::IOFormat eigen_format(Eigen::StreamPrecision, Eigen::DontAlignCols, " ", " ");
 
@@ -220,11 +220,11 @@ tinyxml2::XMLElement* writeSignedDistanceField(const tesseract::geometry::Signed
     throw std::runtime_error("SignedDistanceField: unsupported file extension for '" + filename + "'");
   std::ofstream out(filepath, std::ios::out | std::ios::binary | std::ios::trunc);
   if (!out.is_open())
-    std::throw_with_nested(std::runtime_error("Could not open signed distance field file `" + filepath + "`!"));
+    throw std::runtime_error("Could not open signed distance field file `" + filepath + "`!");
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast) byte blob -> char buffer for binary write
   out.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
   if (out.fail())
-    std::throw_with_nested(std::runtime_error("Could not write signed distance field to file `" + filepath + "`!"));
+    throw std::runtime_error("Could not write signed distance field to file `" + filepath + "`!");
   out.close();
 
   xml_element->SetAttribute("filename", makeURDFFilePath(package_path, filename).c_str());

@@ -39,8 +39,8 @@ namespace tesseract::urdf
 tesseract::scene_graph::JointCalibration::Ptr parseCalibration(const tinyxml2::XMLElement* xml_element)
 {
   if (xml_element->Attribute("rising") == nullptr && xml_element->Attribute("falling") == nullptr)
-    std::throw_with_nested(std::runtime_error("Calibration: Missing both attribute 'rising' and 'falling', either "
-                                              "remove tag add attributes and values!"));
+    throw std::runtime_error("Calibration: Missing both attribute 'rising' and 'falling', either "
+                             "remove tag add attributes and values!");
 
   auto calibration = std::make_shared<tesseract::scene_graph::JointCalibration>();
   if (xml_element->Attribute("rising") == nullptr && xml_element->Attribute("falling") != nullptr)
@@ -51,11 +51,11 @@ tesseract::scene_graph::JointCalibration::Ptr parseCalibration(const tinyxml2::X
 
   auto xml_status = xml_element->QueryDoubleAttribute("rising", &(calibration->rising));
   if (xml_status != tinyxml2::XML_NO_ATTRIBUTE && xml_status != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("Calibration: Error parsing attribute 'rising'!"));
+    throw std::runtime_error("Calibration: Error parsing attribute 'rising'!");
 
   xml_status = xml_element->QueryDoubleAttribute("falling", &(calibration->falling));
   if (xml_status != tinyxml2::XML_NO_ATTRIBUTE && xml_status != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("Calibration: Error parsing attribute 'falling'!"));
+    throw std::runtime_error("Calibration: Error parsing attribute 'falling'!");
 
   return calibration;
 }
@@ -65,7 +65,7 @@ writeCalibration(const std::shared_ptr<const tesseract::scene_graph::JointCalibr
                  tinyxml2::XMLDocument& doc)
 {
   if (calibration == nullptr)
-    std::throw_with_nested(std::runtime_error("Calibration is nullptr and cannot be converted to XML"));
+    throw std::runtime_error("Calibration is nullptr and cannot be converted to XML");
   tinyxml2::XMLElement* xml_element = doc.NewElement(CALIBRATION_ELEMENT_NAME.data());
   xml_element->SetAttribute("rising", toString(calibration->rising).c_str());
   xml_element->SetAttribute("falling", toString(calibration->falling).c_str());

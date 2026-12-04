@@ -40,10 +40,10 @@ tesseract::geometry::Capsule::Ptr parseCapsule(const tinyxml2::XMLElement* xml_e
 {
   double r{ 0 }, l{ 0 };
   if (xml_element->QueryDoubleAttribute("length", &(l)) != tinyxml2::XML_SUCCESS || !(l > 0))
-    std::throw_with_nested(std::runtime_error("Capsule: Missing or failed parsing attribute 'length'!"));
+    throw std::runtime_error("Capsule: Missing or failed parsing attribute 'length'!");
 
   if (xml_element->QueryDoubleAttribute("radius", &(r)) != tinyxml2::XML_SUCCESS || !(r > 0))
-    std::throw_with_nested(std::runtime_error("Capsule: Missing or failed parsing attribute 'radius'!"));
+    throw std::runtime_error("Capsule: Missing or failed parsing attribute 'radius'!");
 
   return std::make_shared<tesseract::geometry::Capsule>(r, l);
 }
@@ -52,7 +52,7 @@ tinyxml2::XMLElement* writeCapsule(const std::shared_ptr<const tesseract::geomet
                                    tinyxml2::XMLDocument& doc)
 {
   if (capsule == nullptr)
-    std::throw_with_nested(std::runtime_error("Capsule is nullptr and cannot be written to XML file"));
+    throw std::runtime_error("Capsule is nullptr and cannot be written to XML file");
   tinyxml2::XMLElement* xml_element = doc.NewElement(CAPSULE_ELEMENT_NAME.data());
   xml_element->SetAttribute("length", toString(capsule->getLength()).c_str());
   xml_element->SetAttribute("radius", toString(capsule->getRadius()).c_str());

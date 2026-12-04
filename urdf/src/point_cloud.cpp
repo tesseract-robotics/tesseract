@@ -58,12 +58,12 @@ tesseract::geometry::Octree::Ptr parsePointCloud(const tinyxml2::XMLElement* xml
 {
   std::string filename;
   if (tesseract::common::QueryStringAttribute(xml_element, "filename", filename) != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("PointCloud: Missing or failed parsing attribute 'filename'!"));
+    throw std::runtime_error("PointCloud: Missing or failed parsing attribute 'filename'!");
 
   double resolution{ 0 };
   if (xml_element->QueryDoubleAttribute("resolution", &resolution) != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("PointCloud: Missing or failed parsing point_cloud attribute "
-                                              "'resolution'!"));
+    throw std::runtime_error("PointCloud: Missing or failed parsing point_cloud attribute "
+                             "'resolution'!");
 
   auto cloud = std::make_shared<pcl::PointCloud<pcl::PointXYZ>>();
 
@@ -72,20 +72,20 @@ tesseract::geometry::Octree::Ptr parsePointCloud(const tinyxml2::XMLElement* xml
   {
     // TODO: Handle point clouds that are not files
     TESSERACT_LOG_ERROR("Point clouds can only be loaded from file");
-    std::throw_with_nested(std::runtime_error("PointCloud: Unable to locate resource '" + filename + "'!"));
+    throw std::runtime_error("PointCloud: Unable to locate resource '" + filename + "'!");
   }
 
   if (pcl::io::loadPCDFile<pcl::PointXYZ>(located_resource->getFilePath(), *cloud) == -1)
-    std::throw_with_nested(std::runtime_error("PointCloud: Failed to import point cloud from '" + filename + "'!"));
+    throw std::runtime_error("PointCloud: Failed to import point cloud from '" + filename + "'!");
 
   if (cloud->points.empty())
-    std::throw_with_nested(std::runtime_error("PointCloud: Imported point cloud from '" + filename + "' is empty!"));
+    throw std::runtime_error("PointCloud: Imported point cloud from '" + filename + "' is empty!");
 
   auto octree = tesseract::geometry::createOctree(*cloud, resolution, prune);
   auto geom = std::make_shared<tesseract::geometry::Octree>(std::move(octree), shape_type, prune);
   if (geom == nullptr)
-    std::throw_with_nested(std::runtime_error("PointCloud: Failed to create Tesseract Octree Geometry from point "
-                                              "cloud!"));
+    throw std::runtime_error("PointCloud: Failed to create Tesseract Octree Geometry from point "
+                             "cloud!");
 
   return geom;
 }

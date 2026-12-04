@@ -66,7 +66,7 @@ tesseract::scene_graph::Collision::Ptr parseCollision(const tinyxml2::XMLElement
   // get geometry
   const tinyxml2::XMLElement* geometry = xml_element->FirstChildElement("geometry");
   if (geometry == nullptr)
-    std::throw_with_nested(std::runtime_error("Collision: Error missing 'geometry' element!"));
+    throw std::runtime_error("Collision: Error missing 'geometry' element!");
 
   tesseract::geometry::Geometry::Ptr geom;
   try
@@ -93,7 +93,7 @@ tinyxml2::XMLElement* writeCollision(const std::shared_ptr<const tesseract::scen
                                      const int id = -1)
 {
   if (collision == nullptr)
-    std::throw_with_nested(std::runtime_error("Collision is nullptr and cannot be converted to XML"));
+    throw std::runtime_error("Collision is nullptr and cannot be converted to XML");
 
   tinyxml2::XMLElement* xml_element = doc.NewElement(COLLISION_ELEMENT_NAME.data());
 

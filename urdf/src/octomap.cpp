@@ -49,7 +49,7 @@ tesseract::geometry::Octree::Ptr parseOctomap(const tinyxml2::XMLElement* xml_el
 {
   std::string shape_type;
   if (tesseract::common::QueryStringAttribute(xml_element, "shape_type", shape_type) != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("Octomap: Missing or failed parsing attribute 'shape_type'!"));
+    throw std::runtime_error("Octomap: Missing or failed parsing attribute 'shape_type'!");
 
   tesseract::geometry::OctreeSubType sub_type{ tesseract::geometry::OctreeSubType::BOX };
   if (shape_type == "box")
@@ -59,8 +59,8 @@ tesseract::geometry::Octree::Ptr parseOctomap(const tinyxml2::XMLElement* xml_el
   else if (shape_type == "sphere_outside")
     sub_type = tesseract::geometry::OctreeSubType::SPHERE_OUTSIDE;
   else
-    std::throw_with_nested(std::runtime_error("Octomap: Invalid sub shape type, must be 'box', 'sphere_inside', or "
-                                              "'sphere_outside'!"));
+    throw std::runtime_error("Octomap: Invalid sub shape type, must be 'box', 'sphere_inside', or "
+                             "'sphere_outside'!");
 
   bool prune = false;
   xml_element->QueryBoolAttribute("prune", &prune);
@@ -93,8 +93,8 @@ tesseract::geometry::Octree::Ptr parseOctomap(const tinyxml2::XMLElement* xml_el
   }
 #endif
 
-  std::throw_with_nested(std::runtime_error("Octomap: Missing element '" + std::string(OCTREE_ELEMENT_NAME) + "' or '" +
-                                            std::string(POINT_CLOUD_ELEMENT_NAME) + "'; must define one!"));
+  throw std::runtime_error("Octomap: Missing element '" + std::string(OCTREE_ELEMENT_NAME) + "' or '" +
+                           std::string(POINT_CLOUD_ELEMENT_NAME) + "'; must define one!");
 }
 
 tinyxml2::XMLElement* writeOctomap(const std::shared_ptr<const tesseract::geometry::Octree>& octree,
@@ -103,7 +103,7 @@ tinyxml2::XMLElement* writeOctomap(const std::shared_ptr<const tesseract::geomet
                                    const std::string& filename)
 {
   if (octree == nullptr)
-    std::throw_with_nested(std::runtime_error("Octree is nullptr and cannot be converted to XML"));
+    throw std::runtime_error("Octree is nullptr and cannot be converted to XML");
   tinyxml2::XMLElement* xml_element = doc.NewElement(OCTOMAP_ELEMENT_NAME.data());
 
   std::string type_string;
@@ -114,7 +114,7 @@ tinyxml2::XMLElement* writeOctomap(const std::shared_ptr<const tesseract::geomet
   else if (octree->getSubType() == tesseract::geometry::OctreeSubType::SPHERE_OUTSIDE)
     type_string = "sphere_outside";
   else
-    std::throw_with_nested(std::runtime_error("Octree subtype is invalid and cannot be converted to XML"));
+    throw std::runtime_error("Octree subtype is invalid and cannot be converted to XML");
   xml_element->SetAttribute("shape_type", type_string.c_str());
 
   xml_element->SetAttribute("prune", octree->getPruned());

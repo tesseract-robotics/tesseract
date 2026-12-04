@@ -53,12 +53,12 @@ tesseract::geometry::Geometry::Ptr parseGeometry(const tinyxml2::XMLElement* xml
 {
   const tinyxml2::XMLElement* geometry = xml_element->FirstChildElement();
   if (geometry == nullptr)
-    std::throw_with_nested(std::runtime_error("Geometry: Error missing 'geometry' element!"));
+    throw std::runtime_error("Geometry: Error missing 'geometry' element!");
 
   std::string geometry_type;
   int status = tesseract::common::QueryStringValue(geometry, geometry_type);
   if (status != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("Geometry: Error parsing 'geometry' element, invalid geometry type!"));
+    throw std::runtime_error("Geometry: Error parsing 'geometry' element, invalid geometry type!");
 
   // URDF-supported elements
   if (geometry_type == SPHERE_ELEMENT_NAME)
@@ -185,7 +185,7 @@ tesseract::geometry::Geometry::Ptr parseGeometry(const tinyxml2::XMLElement* xml
     return sdf;
   }
 
-  std::throw_with_nested(std::runtime_error("Geometry: Invalid geometry type '" + geometry_type + "'!"));
+  throw std::runtime_error("Geometry: Invalid geometry type '" + geometry_type + "'!");
 }
 
 tinyxml2::XMLElement* writeGeometry(const std::shared_ptr<const tesseract::geometry::Geometry>& geometry,
@@ -194,7 +194,7 @@ tinyxml2::XMLElement* writeGeometry(const std::shared_ptr<const tesseract::geome
                                     const std::string& filename)
 {
   if (geometry == nullptr)
-    std::throw_with_nested(std::runtime_error("Geometry is nullptr and cannot be converted to XML"));
+    throw std::runtime_error("Geometry is nullptr and cannot be converted to XML");
   tinyxml2::XMLElement* xml_element = doc.NewElement(GEOMETRY_ELEMENT_NAME.data());
 
   tesseract::geometry::GeometryType type = geometry->getType();
@@ -265,7 +265,7 @@ tinyxml2::XMLElement* writeGeometry(const std::shared_ptr<const tesseract::geome
   }
   else if (type == tesseract::geometry::GeometryType::PLANE)
   {
-    std::throw_with_nested(std::runtime_error("Cannot write geometry of type PLANE to XML!  Consider using box."));
+    throw std::runtime_error("Cannot write geometry of type PLANE to XML!  Consider using box.");
   }
   else if (type == tesseract::geometry::GeometryType::MESH)
   {
@@ -331,7 +331,7 @@ tinyxml2::XMLElement* writeGeometry(const std::shared_ptr<const tesseract::geome
   }
   else
   {
-    std::throw_with_nested(std::runtime_error("Unknown geometry type, cannot write to XML!"));
+    throw std::runtime_error("Unknown geometry type, cannot write to XML!");
   }
 
   return xml_element;

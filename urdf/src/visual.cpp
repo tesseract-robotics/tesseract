@@ -83,7 +83,7 @@ parseVisual(const tinyxml2::XMLElement* xml_element,
   // get geometry
   const tinyxml2::XMLElement* geometry = xml_element->FirstChildElement("geometry");
   if (geometry == nullptr)
-    std::throw_with_nested(std::runtime_error("Visual: Error missing 'geometry' element!"));
+    throw std::runtime_error("Visual: Error missing 'geometry' element!");
 
   tesseract::geometry::Geometry::Ptr geom;
   try
@@ -113,7 +113,7 @@ tinyxml2::XMLElement* writeVisual(const std::shared_ptr<const tesseract::scene_g
                                   const int id = -1)
 {
   if (visual == nullptr)
-    std::throw_with_nested(std::runtime_error("Visual is nullptr and cannot be converted to XML"));
+    throw std::runtime_error("Visual is nullptr and cannot be converted to XML");
 
   tinyxml2::XMLElement* xml_element = doc.NewElement(VISUAL_ELEMENT_NAME.data());
 

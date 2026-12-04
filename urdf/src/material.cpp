@@ -46,7 +46,7 @@ parseMaterial(const tinyxml2::XMLElement* xml_element,
 {
   std::string material_name;
   if (tesseract::common::QueryStringAttribute(xml_element, "name", material_name) != tinyxml2::XML_SUCCESS)
-    std::throw_with_nested(std::runtime_error("Material: Missing or failed parsing attribute 'name'!"));
+    throw std::runtime_error("Material: Missing or failed parsing attribute 'name'!");
 
   auto m = std::make_shared<tesseract::scene_graph::Material>(material_name);
 
@@ -55,7 +55,7 @@ parseMaterial(const tinyxml2::XMLElement* xml_element,
   if (texture != nullptr)
   {
     if (tesseract::common::QueryStringAttribute(texture, "filename", m->texture_filename) != tinyxml2::XML_SUCCESS)
-      std::throw_with_nested(std::runtime_error("Material: Missing or failed parsing texture attribute 'filename'!"));
+      throw std::runtime_error("Material: Missing or failed parsing texture attribute 'filename'!");
   }
 
   const tinyxml2::XMLElement* color = xml_element->FirstChildElement("color");
@@ -63,14 +63,14 @@ parseMaterial(const tinyxml2::XMLElement* xml_element,
   {
     std::string color_string;
     if (tesseract::common::QueryStringAttribute(color, "rgba", color_string) != tinyxml2::XML_SUCCESS)
-      std::throw_with_nested(std::runtime_error("Material: Missing or failed parsing color attribute 'rgba'!"));
+      throw std::runtime_error("Material: Missing or failed parsing color attribute 'rgba'!");
 
     if (!color_string.empty())
     {
       std::vector<std::string> tokens;
       boost::split(tokens, color_string, boost::is_any_of(" "), boost::token_compress_on);
       if (tokens.size() != 4 || !tesseract::common::isNumeric(tokens))
-        std::throw_with_nested(std::runtime_error("Material: Failed to parse color attribute 'rgba' from string!"));
+        throw std::runtime_error("Material: Failed to parse color attribute 'rgba' from string!");
 
       double r{ 0 }, g{ 0 }, b{ 0 }, a{ 0 };
       // No need to check return values because the tokens are verified above
@@ -83,20 +83,19 @@ parseMaterial(const tinyxml2::XMLElement* xml_element,
     }
     else
     {
-      std::throw_with_nested(std::runtime_error("Material: Missing or failed parsing color attribute 'rgba'!"));
+      throw std::runtime_error("Material: Missing or failed parsing color attribute 'rgba'!");
     }
   }
 
   if (color == nullptr && texture == nullptr)
   {
     if (available_materials.empty())
-      std::throw_with_nested(
-          std::runtime_error("Material: Material name '" + material_name + "' only is not allowed!"));
+      throw std::runtime_error("Material: Material name '" + material_name + "' only is not allowed!");
 
     auto it = available_materials.find(material_name);
     if (it == available_materials.end())
-      std::throw_with_nested(std::runtime_error("Material with name only '" + material_name +
-                                                "' was not located in available materials!"));
+      throw std::runtime_error("Material with name only '" + material_name +
+                               "' was not located in available materials!");
 
     m = it->second;
   }
@@ -112,7 +111,7 @@ parseMaterial(const tinyxml2::XMLElement* xml_element,
     }
     else if (!allow_anonymous)
     {
-      std::throw_with_nested(std::runtime_error("Anonymous material names (empty string) not allowed!"));
+      throw std::runtime_error("Anonymous material names (empty string) not allowed!");
     }
   }
 
@@ -123,7 +122,7 @@ tinyxml2::XMLElement* writeMaterial(const std::shared_ptr<const tesseract::scene
                                     tinyxml2::XMLDocument& doc)
 {
   if (material == nullptr)
-    std::throw_with_nested(std::runtime_error("Material is nullptr and cannot be converted to XML"));
+    throw std::runtime_error("Material is nullptr and cannot be converted to XML");
   tinyxml2::XMLElement* xml_element = doc.NewElement(MATERIAL_ELEMENT_NAME.data());
   Eigen::IOFormat eigen_format(Eigen::StreamPrecision, Eigen::DontAlignCols, " ", " ");
 

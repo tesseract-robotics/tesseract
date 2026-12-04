@@ -40,10 +40,10 @@ tesseract::geometry::Cone::Ptr parseCone(const tinyxml2::XMLElement* xml_element
 {
   double r{ 0 }, l{ 0 };
   if (xml_element->QueryDoubleAttribute("length", &(l)) != tinyxml2::XML_SUCCESS || !(l > 0))
-    std::throw_with_nested(std::runtime_error("Cone: Missing or failed parsing attribute 'length'!"));
+    throw std::runtime_error("Cone: Missing or failed parsing attribute 'length'!");
 
   if (xml_element->QueryDoubleAttribute("radius", &(r)) != tinyxml2::XML_SUCCESS || !(r > 0))
-    std::throw_with_nested(std::runtime_error("Cone: Missing or failed parsing attribute 'radius'!"));
+    throw std::runtime_error("Cone: Missing or failed parsing attribute 'radius'!");
 
   return std::make_shared<tesseract::geometry::Cone>(r, l);
 }
@@ -52,7 +52,7 @@ tinyxml2::XMLElement* writeCone(const std::shared_ptr<const tesseract::geometry:
                                 tinyxml2::XMLDocument& doc)
 {
   if (cone == nullptr)
-    std::throw_with_nested(std::runtime_error("Cone is nullptr and cannot be converted to XML"));
+    throw std::runtime_error("Cone is nullptr and cannot be converted to XML");
   tinyxml2::XMLElement* xml_element = doc.NewElement(CONE_ELEMENT_NAME.data());
   xml_element->SetAttribute("length", toString(cone->getLength()).c_str());
   xml_element->SetAttribute("radius", toString(cone->getRadius()).c_str());
