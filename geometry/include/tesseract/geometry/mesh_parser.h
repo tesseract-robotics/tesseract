@@ -47,7 +47,7 @@ TESSERACT_COMMON_IGNORE_WARNINGS_PUSH
 #include <assimp/postprocess.h>
 
 #ifdef TESSERACT_ASSIMP_USE_PBRMATERIAL
-#include <assimp/pbrmaterial.h>
+#include <assimp/GltfMaterial.h>
 #endif
 
 #include <tesseract/common/logging.h>
@@ -163,15 +163,15 @@ extractMeshMaterialAndTextures(const aiScene* scene, const aiMesh* a, const tess
   aiColor4D color;
   bool is_pbr = false;
 #ifdef TESSERACT_ASSIMP_USE_PBRMATERIAL
-  if (mat->Get(AI_MATKEY_GLTF_PBRMETALLICROUGHNESS_BASE_COLOR_FACTOR, color) == AI_SUCCESS)
+  if (mat->Get(AI_MATKEY_BASE_COLOR, color) == AI_SUCCESS)
   {
     // Use PBR Metallic material properties if available
     is_pbr = true;
     material->setBaseColorFactor(Eigen::Vector4d(color.r, color.g, color.b, color.a));
     float value{ 0 };
-    if (mat->Get(AI_MATKEY_GLTF_PBRMETALLICROUGHNESS_METALLIC_FACTOR, value) == AI_SUCCESS)
+    if (mat->Get(AI_MATKEY_METALLIC_FACTOR, value) == AI_SUCCESS)
       material->setMetallicFactor(value);
-    if (mat->Get(AI_MATKEY_GLTF_PBRMETALLICROUGHNESS_ROUGHNESS_FACTOR, value) == AI_SUCCESS)
+    if (mat->Get(AI_MATKEY_ROUGHNESS_FACTOR, value) == AI_SUCCESS)
       material->setRoughnessFactor(value);
 
     aiString alpha_mode;
