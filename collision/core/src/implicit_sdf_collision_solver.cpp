@@ -21,8 +21,6 @@
 #include <tesseract/geometry/geometries.h>
 #include <tesseract/geometry/impl/signed_distance_field.h>
 
-#include <boost/uuid/uuid.hpp>
-
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -648,13 +646,12 @@ SDFTriangleTreeCache::get(const std::shared_ptr<const tesseract::geometry::Polyg
 {
   if (mesh == nullptr)
     throw std::invalid_argument("SDFTriangleTreeCache: the mesh is null");
-  if (mesh->getUUID().is_nil())
-    return std::make_shared<const LazySDFTriangleTree>(mesh);
-
+  // Keyed on content: every mesh with the same vertices and faces shares one tree, whichever instance it is.
+  const tesseract::geometry::ContentHash hash = mesh->getContentHash();
   static std::mutex mutex;
-  static std::map<boost::uuids::uuid, std::weak_ptr<const LazySDFTriangleTree>> cache;
+  static std::map<tesseract::geometry::ContentHash, std::weak_ptr<const LazySDFTriangleTree>> cache;
   const std::scoped_lock lock(mutex);
-  std::weak_ptr<const LazySDFTriangleTree>& entry = cache[mesh->getUUID()];
+  std::weak_ptr<const LazySDFTriangleTree>& entry = cache[hash];
   std::shared_ptr<const LazySDFTriangleTree> tree = entry.lock();
   if (tree != nullptr)
     return tree;

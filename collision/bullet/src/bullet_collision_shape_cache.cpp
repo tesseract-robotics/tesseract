@@ -26,13 +26,12 @@
 #include <tesseract/collision/bullet/bullet_collision_shape_cache.h>
 #include <tesseract/geometry/geometry.h>
 #include <mutex>
-#include <cassert>
 
 namespace tesseract::collision
 {
 // Static member definitions
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
-std::map<boost::uuids::uuid, std::weak_ptr<BulletCollisionShape>> BulletCollisionShapeCache::cache_;
+std::map<tesseract::geometry::ContentHash, std::weak_ptr<BulletCollisionShape>> BulletCollisionShapeCache::cache_;
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 std::mutex BulletCollisionShapeCache::mutex_;
 
@@ -44,24 +43,24 @@ BulletCollisionShape::BulletCollisionShape(std::shared_ptr<btCollisionShape> top
 void BulletCollisionShapeCache::insert(const std::shared_ptr<const tesseract::geometry::Geometry>& key,
                                        const std::shared_ptr<BulletCollisionShape>& value)
 {
-  assert(!key->getUUID().is_nil());
+  const tesseract::geometry::ContentHash hash = key->getContentHash();
   std::scoped_lock lock(mutex_);
-  cache_[key->getUUID()] = value;
+  cache_[hash] = value;
 }
 
 std::shared_ptr<BulletCollisionShape>
 BulletCollisionShapeCache::get(const std::shared_ptr<const tesseract::geometry::Geometry>& key)
 {
-  assert(!key->getUUID().is_nil());
+  const tesseract::geometry::ContentHash hash = key->getContentHash();
   std::scoped_lock lock(mutex_);
-  auto it = cache_.find(key->getUUID());
+  auto it = cache_.find(hash);
   if (it != cache_.end())
   {
     std::shared_ptr<BulletCollisionShape> collision_shape = it->second.lock();
     if (collision_shape != nullptr)
       return collision_shape;
 
-    cache_.erase(key->getUUID());
+    cache_.erase(it);
   }
   return nullptr;
 }

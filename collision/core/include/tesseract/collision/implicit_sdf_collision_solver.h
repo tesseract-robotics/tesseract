@@ -159,7 +159,7 @@ private:
 };
 
 /**
- * @brief Hands out one @ref LazySDFTriangleTree per mesh geometry (by UUID) while any holder lives, so every
+ * @brief Hands out one @ref LazySDFTriangleTree per mesh content (by content hash) while any holder lives, so every
  * contact manager and backend checking the same mesh shares one tree. Backends fetch it when they build a
  * shape, never during a check. Thread-safe.
  */
@@ -167,7 +167,7 @@ class SDFTriangleTreeCache
 {
 public:
   /**
-   * @brief The tree holder for @p mesh, created on the first request. A mesh with a nil UUID gets its own.
+   * @brief The tree holder for @p mesh, created on the first request; meshes with equal content hashes share one.
    * @throws std::invalid_argument If @p mesh is null
    */
   static std::shared_ptr<const LazySDFTriangleTree>

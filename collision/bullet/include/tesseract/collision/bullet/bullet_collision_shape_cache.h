@@ -33,9 +33,9 @@
 #include <tesseract/common/macros.h>
 TESSERACT_COMMON_IGNORE_WARNINGS_PUSH
 #include <BulletCollision/CollisionShapes/btCollisionShape.h>
-#include <boost/uuid/uuid.hpp>
 TESSERACT_COMMON_IGNORE_WARNINGS_POP
 
+#include <tesseract/geometry/content_hash.h>
 #include <tesseract/geometry/fwd.h>
 
 namespace tesseract::collision
@@ -71,8 +71,8 @@ public:
   static void prune();
 
 private:
-  /** @brief The static cache */
-  static std::map<boost::uuids::uuid, std::weak_ptr<BulletCollisionShape>> cache_;  // NOLINT
+  /** @brief The static cache, keyed on the geometry's content hash: equal content shares one shape */
+  static std::map<tesseract::geometry::ContentHash, std::weak_ptr<BulletCollisionShape>> cache_;  // NOLINT
   /** @brief The shared mutex for thread safety */
   static std::mutex mutex_;  // NOLINT
 };
