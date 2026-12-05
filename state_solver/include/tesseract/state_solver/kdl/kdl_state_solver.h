@@ -29,6 +29,7 @@ TESSERACT_COMMON_IGNORE_WARNINGS_PUSH
 #include <kdl/tree.hpp>
 #include <kdl/jntarray.hpp>
 #include <kdl/treejnttojacsolver.hpp>
+#include <cstdint>
 #include <shared_mutex>
 #include <thread>
 #include <unordered_set>
@@ -144,6 +145,10 @@ private:
    * many short-lived threads accumulates one per thread that ever asked for a jacobian. */
   mutable std::unordered_map<std::thread::id, std::unique_ptr<KDL::TreeJntToJacSolver>> jac_solvers_;
   mutable std::shared_mutex jac_solvers_mutex_;
+  /** @brief Identifies the current contents of jac_solvers_: unique across all solvers and renewed
+   * whenever jac_solvers_ is cleared, never reused. getJacobianSolver's per-thread fast path
+   * trusts a cached solver only while this matches. */
+  std::uint64_t jac_solvers_owner_{ nextJacobianSolversOwner() };
   std::unordered_map<tesseract::common::JointId, unsigned int> joint_to_qnr_; /**< Map between joint ID and kdl q index
                                                                                */
   std::vector<int> joint_qnr_;                /**< The kdl segment number corresponding to joint in joint names */
@@ -196,8 +201,14 @@ private:
                           const KDL::JntArray& kdl_joints,
                           const tesseract::common::LinkId& link_id) const;
 
-  /** @brief Get this thread's jacobian solver, constructing it on first use */
+  /** @brief Get this thread's jacobian solver, constructing it on first use
+   * @details A thread that asks the same solver again takes it from a thread-local cache without
+   * locking jac_solvers_mutex_: libc++'s std::shared_mutex serializes even shared locks on an
+   * internal mutex, so a locked lookup per jacobian caps concurrent jacobians at one core. */
   KDL::TreeJntToJacSolver& getJacobianSolver() const;
+
+  /** @brief A new value for jac_solvers_owner_: process-wide, starting at 1, never repeated */
+  static std::uint64_t nextJacobianSolversOwner();
 
   /** @brief The transform from a segment's parent to its tip, using the joint value @p q_in holds
    * at this segment's q_nr */

@@ -4,6 +4,7 @@ TESSERACT_COMMON_IGNORE_WARNINGS_PUSH
 #include <unordered_set>
 #include <thread>
 #include <atomic>
+#include <optional>
 #include <kdl/segment.hpp>
 #include <unordered_map>
 #include <string>
@@ -469,6 +470,116 @@ TEST(TesseractStateSolverUnit, KDLJacobianIsThreadSafeUnit)  // NOLINT
     worker.join();
 
   EXPECT_EQ(mismatches.load(), 0);
+}
+
+namespace
+{
+/** @brief The test scene with joint @p joint_index's origin shifted by @p dx along its parent's x
+ * (m): a second kinematic tree whose tool0 jacobian differs from the first one's. (A shift along z
+ * would not do: it moves the shifted joint, everything after it and tool0 together, and the
+ * first joint turns about z, so no lever arm changes.) */
+SceneGraph::UPtr getShiftedSceneGraph(const tesseract::common::ResourceLocator& locator,
+                                      std::size_t joint_index,
+                                      double dx)
+{
+  SceneGraph::UPtr scene_graph = test_suite::getSceneGraph(locator);
+  const KDLStateSolver solver(*scene_graph);
+  const tesseract::common::JointId joint_id = solver.getActiveJointIds().at(joint_index);
+  Eigen::Isometry3d origin = scene_graph->getJoint(joint_id)->parent_to_joint_origin_transform;
+  origin.translation().x() += dx;
+  EXPECT_TRUE(scene_graph->changeJointOrigin(joint_id, origin));
+  return scene_graph;
+}
+
+/** @brief A configuration away from singularities, so both trees' tool0 jacobians are full rank */
+Eigen::VectorXd jacobianTestConfiguration(Eigen::Index dof)
+{
+  Eigen::VectorXd q(dof);
+  for (Eigen::Index j = 0; j < dof; ++j)
+    q[j] = 0.3 + 0.1 * static_cast<double>(j);
+  return q;
+}
+
+// m: the joint-origin shift that makes the second tree. Large enough that every jacobian entry the
+// shifted joint's lever arm reaches changes far beyond rounding, so the two trees are told apart.
+constexpr double SHIFT_M = 0.25;
+// The shifted joint: the second active joint, so the shift moves tool0 and its lever arms.
+constexpr std::size_t SHIFTED_JOINT_INDEX = 1;
+}  // namespace
+
+// getJacobianSolver hands each thread the solver it used last without locking. Copy-assigning a
+// different tree into a solver clears its jacobian solvers; the calling thread's cached pointer
+// into them must be retired, not reused (a reuse reads a destroyed solver of the old tree).
+TEST(TesseractStateSolverUnit, KDLJacobianAfterCopyAssignmentUnit)  // NOLINT
+{
+  tesseract::common::GeneralResourceLocator locator;
+  SceneGraph::UPtr original_graph = test_suite::getSceneGraph(locator);
+  SceneGraph::UPtr shifted_graph = getShiftedSceneGraph(locator, SHIFTED_JOINT_INDEX, SHIFT_M);
+  KDLStateSolver solver(*original_graph);
+  const KDLStateSolver shifted(*shifted_graph);
+
+  const std::vector<tesseract::common::JointId> joint_ids = solver.getActiveJointIds();
+  const tesseract::common::LinkId link_id("tool0");
+  const Eigen::VectorXd q = jacobianTestConfiguration(static_cast<Eigen::Index>(joint_ids.size()));
+
+  const Eigen::MatrixXd expected = KDLStateSolver(*shifted_graph).getJacobian(joint_ids, q, link_id);
+  // Last on this thread before the assignment, so the thread's cached solver is the one the
+  // assignment destroys (a jacobian of any other state solver in between would replace it).
+  const Eigen::MatrixXd before = solver.getJacobian(joint_ids, q, link_id);
+  ASSERT_NE(before, expected);  // the two trees must be distinguishable for the check below to mean anything
+
+  solver = shifted;
+  EXPECT_EQ(solver.getJacobian(joint_ids, q, link_id), expected);
+}
+
+// One thread alternating between two state solvers must get each one's own jacobian: the
+// thread-local cache holds one solver, and a miss must fall back to the locked lookup.
+TEST(TesseractStateSolverUnit, KDLJacobianAlternatingSolversUnit)  // NOLINT
+{
+  tesseract::common::GeneralResourceLocator locator;
+  SceneGraph::UPtr original_graph = test_suite::getSceneGraph(locator);
+  SceneGraph::UPtr shifted_graph = getShiftedSceneGraph(locator, SHIFTED_JOINT_INDEX, SHIFT_M);
+  const KDLStateSolver first(*original_graph);
+  const KDLStateSolver second(*shifted_graph);
+
+  const std::vector<tesseract::common::JointId> joint_ids = first.getActiveJointIds();
+  const tesseract::common::LinkId link_id("tool0");
+  const Eigen::VectorXd q = jacobianTestConfiguration(static_cast<Eigen::Index>(joint_ids.size()));
+  const Eigen::MatrixXd expected_first = KDLStateSolver(*original_graph).getJacobian(joint_ids, q, link_id);
+  const Eigen::MatrixXd expected_second = KDLStateSolver(*shifted_graph).getJacobian(joint_ids, q, link_id);
+  ASSERT_NE(expected_first, expected_second);
+
+  for (int i = 0; i < 4; ++i)
+  {
+    EXPECT_EQ(first.getJacobian(joint_ids, q, link_id), expected_first) << "round " << i;
+    EXPECT_EQ(second.getJacobian(joint_ids, q, link_id), expected_second) << "round " << i;
+  }
+}
+
+// A state solver destroyed and another built in its place (the allocator typically reuses the
+// address) must not inherit the dead one's cached jacobian solver: the cache is keyed by an owner
+// that is never reused, not by the object's address.
+TEST(TesseractStateSolverUnit, KDLJacobianSolverRebuiltInPlaceUnit)  // NOLINT
+{
+  tesseract::common::GeneralResourceLocator locator;
+  SceneGraph::UPtr original_graph = test_suite::getSceneGraph(locator);
+  SceneGraph::UPtr shifted_graph = getShiftedSceneGraph(locator, SHIFTED_JOINT_INDEX, SHIFT_M);
+  const std::vector<tesseract::common::JointId> joint_ids = KDLStateSolver(*original_graph).getActiveJointIds();
+  const tesseract::common::LinkId link_id("tool0");
+  const Eigen::VectorXd q = jacobianTestConfiguration(static_cast<Eigen::Index>(joint_ids.size()));
+  const Eigen::MatrixXd expected_original = KDLStateSolver(*original_graph).getJacobian(joint_ids, q, link_id);
+  const Eigen::MatrixXd expected_shifted = KDLStateSolver(*shifted_graph).getJacobian(joint_ids, q, link_id);
+  ASSERT_NE(expected_original, expected_shifted);
+
+  std::optional<KDLStateSolver> solver;
+  for (int i = 0; i < 4; ++i)
+  {
+    const bool shifted = (i % 2) == 1;
+    solver.reset();
+    solver.emplace(shifted ? *shifted_graph : *original_graph);
+    EXPECT_EQ(solver->getJacobian(joint_ids, q, link_id), shifted ? expected_shifted : expected_original)
+        << "round " << i;
+  }
 }
 
 namespace
