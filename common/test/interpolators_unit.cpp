@@ -151,6 +151,58 @@ TEST(TesseractCommonUnit, splineFunctionDerivativesMatchFiniteDifferences)  // N
     EXPECT_DOUBLE_EQ(d1[ind], spline.derivative(xq[ind], 1));
 }
 
+TEST(TesseractCommonUnit, splineFunctionMatchesEigenInterpolate)  // NOLINT
+{
+  // The fit is the one of Eigen::SplineFitting::Interpolate, for every degree and on unevenly spaced points
+  for (const unsigned degree : { 1U, 2U, 3U, 4U, 5U })
+  {
+    for (const Eigen::Index n : { 2, 3, 4, 7, 50, 300 })
+    {
+      Eigen::VectorXd xvals(n);
+      Eigen::VectorXd yvals(n);
+      for (Eigen::Index i = 0; i < n; ++i)
+      {
+        const double u = static_cast<double>(i) / static_cast<double>(n - 1);
+        xvals[i] = -2.0 + (7.0 * (u + (0.3 * u * (1.0 - u) * std::sin(11.0 * u))));
+        yvals[i] = std::sin(3.0 * xvals[i]) + (0.1 * xvals[i] * xvals[i]);
+      }
+
+      const tesseract::common::SplineFunction spline(xvals, yvals, degree);
+
+      const Eigen::RowVectorXd parameters = ((xvals.array() - xvals[0]) / (xvals[n - 1] - xvals[0])).transpose();
+      const auto reference = Eigen::SplineFitting<Eigen::Spline<double, 1>>::Interpolate(
+          Eigen::RowVectorXd(yvals.transpose()),
+          std::min<Eigen::Index>(n - 1, static_cast<Eigen::Index>(degree)),
+          parameters);
+
+      for (int k = 0; k <= 200; ++k)
+      {
+        const double u = static_cast<double>(k) / 200.0;
+        EXPECT_NEAR(spline(xvals[0] + (u * (xvals[n - 1] - xvals[0]))), reference(u)(0), 1e-9);
+      }
+    }
+  }
+}
+
+TEST(TesseractCommonUnit, splineFunctionManyPoints)  // NOLINT
+{
+  // The cost of the fit grows linearly with the number of points: a dense factorization of this many points would
+  // need gigabytes of memory
+  const Eigen::Index n = 50000;
+  Eigen::VectorXd xvals = Eigen::VectorXd::LinSpaced(n, 0.0, 100.0);
+  Eigen::VectorXd yvals = xvals.array().sin();
+
+  const tesseract::common::SplineFunction spline(xvals, yvals);
+
+  for (Eigen::Index i = 0; i + 1 < n; i += 97)
+  {
+    EXPECT_NEAR(spline(xvals[i]), yvals[i], 1e-9);
+    const double mid = 0.5 * (xvals[i] + xvals[i + 1]);
+    EXPECT_NEAR(spline(mid), std::sin(mid), 1e-9);
+    EXPECT_NEAR(spline.derivative(mid, 1), std::cos(mid), 1e-6);
+  }
+}
+
 TEST(TesseractCommonUnit, splineFunctionDegree)  // NOLINT
 {
   using tesseract::common::SplineFunction;
