@@ -46,4 +46,12 @@ bool Plane::operator==(const Plane& rhs) const
 }
 bool Plane::operator!=(const Plane& rhs) const { return !operator==(rhs); }
 
+ContentHash Plane::computeContentHash() const
+{
+  ContentHasher hasher;
+  hasher.add(getType());
+  hasher.add(a_).add(b_).add(c_).add(d_);
+  return hasher.digest();
+}
+
 }  // namespace tesseract::geometry

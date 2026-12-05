@@ -193,6 +193,9 @@ public:
   bool operator!=(const PolygonMesh& rhs) const;
 
 protected:
+  ContentHash computeContentHash() const override;
+
+protected:
   /**
    * @brief Deep copy of the mesh material, or nullptr when there is none
    * @details Used by clone() so a cloned mesh shares no mutable material state with its original

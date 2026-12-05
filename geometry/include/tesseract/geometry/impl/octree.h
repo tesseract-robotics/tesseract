@@ -91,6 +91,9 @@ public:
    */
   long calcNumSubShapes() const;
 
+protected:
+  ContentHash computeContentHash() const override;
+
 private:
   std::shared_ptr<const octomap::OcTree> octree_;
   OctreeSubType sub_type_{ OctreeSubType::BOX };

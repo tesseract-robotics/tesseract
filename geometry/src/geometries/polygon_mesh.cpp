@@ -151,4 +151,25 @@ bool PolygonMesh::operator==(const PolygonMesh& rhs) const
 }
 bool PolygonMesh::operator!=(const PolygonMesh& rhs) const { return !operator==(rhs); }
 
+ContentHash PolygonMesh::computeContentHash() const
+{
+  // What a collision backend builds from: the type (a convex mesh and a mesh of the same data differ), the vertices,
+  // the faces and the scale. Not the resource it was loaded from (content, not provenance), nor the normals, colors,
+  // material or textures, which no collision shape reads.
+  static_assert(sizeof(Eigen::Vector3d) == 3 * sizeof(double), "Eigen::Vector3d must be three packed doubles");
+  ContentHasher hasher;
+  hasher.add(getType());
+  if (vertices_ != nullptr)
+    hasher.addRange(vertices_->data(), vertices_->size());
+  else
+    hasher.add(std::uint64_t{ 0 });
+  if (faces_ != nullptr)
+    hasher.addRange(faces_->data(), static_cast<std::size_t>(faces_->size()));
+  else
+    hasher.add(std::uint64_t{ 0 });
+  hasher.add(face_count_);
+  hasher.add(scale_.x()).add(scale_.y()).add(scale_.z());
+  return hasher.digest();
+}
+
 }  // namespace tesseract::geometry

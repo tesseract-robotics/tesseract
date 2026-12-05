@@ -42,4 +42,12 @@ bool Capsule::operator==(const Capsule& rhs) const
 }
 bool Capsule::operator!=(const Capsule& rhs) const { return !operator==(rhs); }
 
+ContentHash Capsule::computeContentHash() const
+{
+  ContentHasher hasher;
+  hasher.add(getType());
+  hasher.add(r_).add(l_);
+  return hasher.digest();
+}
+
 }  // namespace tesseract::geometry
