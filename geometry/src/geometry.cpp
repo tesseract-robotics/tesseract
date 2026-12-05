@@ -82,11 +82,23 @@ Geometry::ContentHashCache& Geometry::ContentHashCache::operator=(const ContentH
   return *this;
 }
 
-Geometry::ContentHashCache::ContentHashCache(ContentHashCache&& other) noexcept : ContentHashCache(other) {}
+// The cache holds atomics, which can only be copied, so moving is copying: the moved-from cache keeps its value, which
+// is still the hash of the moved-from object's content until that content changes and resets it.
+Geometry::ContentHashCache::ContentHashCache(ContentHashCache&& other) noexcept
+{
+  ContentHash value;
+  if (other.get(value))
+    set(value);
+}
 
 Geometry::ContentHashCache& Geometry::ContentHashCache::operator=(ContentHashCache&& other) noexcept
 {
-  return operator=(other);
+  ContentHash value;
+  if (other.get(value))
+    set(value);
+  else
+    reset();
+  return *this;
 }
 
 bool Geometry::ContentHashCache::get(ContentHash& value) const
