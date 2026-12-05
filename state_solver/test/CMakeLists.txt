@@ -24,3 +24,7 @@ target_code_coverage(
 add_gtest_discover_tests(tesseract_state_solver_unit)
 add_dependencies(tesseract_state_solver_unit tesseract::state_solver_kdl)
 add_dependencies(tesseract_state_solver_unit tesseract::state_solver_ofkt)
+
+if(TESSERACT_ENABLE_BENCHMARKING)
+  add_subdirectory(benchmarks)
+endif()
