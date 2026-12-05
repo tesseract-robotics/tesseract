@@ -32,7 +32,10 @@ TESSERACT_COMMON_IGNORE_WARNINGS_PUSH
 #include <cmath>
 #include <stdexcept>
 #include <string>
+#include <vector>
 #include <Eigen/Core>
+#include <Eigen/SparseCore>
+#include <Eigen/SparseLU>
 #include <unsupported/Eigen/Splines>
 TESSERACT_COMMON_IGNORE_WARNINGS_POP
 
@@ -114,8 +117,7 @@ public:
     x_min_ = x_vec[0];
     x_max_ = x_vec[x_vec.size() - 1];
     // Scale x values to [0:1] and curve fit with a B-Spline of the requested degree.
-    spline_ = Eigen::SplineFitting<Eigen::Spline<double, 1>>::Interpolate(
-        y_vec.transpose(), std::min<long>(x_vec.rows() - 1, static_cast<long>(degree)), scaledValues(x_vec));
+    spline_ = interpolate(y_vec, std::min<long>(x_vec.rows() - 1, static_cast<long>(degree)), scaledValues(x_vec));
   }
 
   /** @brief Returns the y value at point x in the spline */
@@ -175,6 +177,47 @@ private:
         throw SplineInputError("SplineFunction: x_vec must be strictly increasing, but x_vec[" + std::to_string(i) +
                                "] <= x_vec[" + std::to_string(i - 1) + "]");
     }
+  }
+
+  /**
+   * @brief Fits the B-Spline of the given degree that interpolates the values at the parameters
+   *
+   * This is the linear system of Eigen::SplineFitting::Interpolate, with the same knots, so it gives the same spline.
+   * Each of its rows has at most degree + 1 entries; solving it as the sparse system it is makes the cost grow
+   * linearly with the number of points, where the dense factorization of Eigen grows with its cube.
+   */
+  static Eigen::Spline<double, 1> interpolate(const Eigen::Ref<Eigen::VectorXd>& values,
+                                              Eigen::DenseIndex degree,
+                                              const Eigen::RowVectorXd& parameters)
+  {
+    using SplineType = Eigen::Spline<double, 1>;
+
+    const SplineType::KnotVectorType knot_parameters = parameters.array();
+    SplineType::KnotVectorType knots;
+    Eigen::KnotAveraging(knot_parameters, degree, knots);
+
+    const Eigen::DenseIndex n = values.size();
+    std::vector<Eigen::Triplet<double>> entries;
+    entries.reserve(static_cast<std::size_t>(n * (degree + 1)));
+    entries.emplace_back(0, 0, 1.0);
+    for (Eigen::DenseIndex i = 1; i < n - 1; ++i)
+    {
+      const Eigen::DenseIndex span = SplineType::Span(knot_parameters[i], degree, knots);
+      const SplineType::BasisVectorType basis = SplineType::BasisFunctions(knot_parameters[i], degree, knots);
+      for (Eigen::DenseIndex k = 0; k <= degree; ++k)
+        entries.emplace_back(i, span - degree + k, basis[k]);
+    }
+    entries.emplace_back(n - 1, n - 1, 1.0);
+
+    Eigen::SparseMatrix<double> collocation(n, n);
+    collocation.setFromTriplets(entries.begin(), entries.end());
+
+    const Eigen::SparseLU<Eigen::SparseMatrix<double>> solver(collocation);
+    if (solver.info() != Eigen::Success)
+      throw SplineInputError("SplineFunction: unable to fit a spline through the given points");
+
+    const Eigen::VectorXd control_points = solver.solve(Eigen::VectorXd(values));
+    return { knots, SplineType::ControlPointVectorType(control_points.transpose()) };
   }
 
   /** @brief Scales value to [0:1] based on x_min and x_max */
