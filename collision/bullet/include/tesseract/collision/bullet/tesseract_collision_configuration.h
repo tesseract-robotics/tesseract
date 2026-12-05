@@ -45,6 +45,7 @@ TESSERACT_COMMON_IGNORE_WARNINGS_PUSH
 #include <BulletCollision/CollisionDispatch/btDefaultCollisionConfiguration.h>
 TESSERACT_COMMON_IGNORE_WARNINGS_POP
 
+#include <tesseract/collision/bullet/tesseract_convex_plane_algorithm.h>
 #include <tesseract/collision/bullet/tesseract_convex_sdf_algorithm.h>
 #include <tesseract/collision/bullet/tesseract_sdf_sdf_algorithm.h>
 
@@ -80,6 +81,7 @@ protected:
  *     - Convex to Convex
  *     - Convex to Signed Distance Field
  *     - Signed Distance Field to Signed Distance Field
+ *     - Convex to Plane
  */
 class TesseractCollisionConfiguration : public btDefaultCollisionConfiguration
 {
@@ -96,6 +98,9 @@ protected:
   bullet_internal::TesseractConvexSdfAlgorithm::SwappedCreateFunc swapped_convex_sdf_create_func_;
   /** @brief SDF vs SDF narrowphase backed by the implicit collision solver */
   bullet_internal::TesseractSdfSdfAlgorithm::CreateFunc sdf_sdf_create_func_;
+  /** @brief Convex vs plane narrowphase colliding the plane as a two-sided sheet (stock Bullet: a half-space) */
+  bullet_internal::TesseractConvexPlaneAlgorithm::CreateFunc convex_plane_create_func_;
+  bullet_internal::TesseractConvexPlaneAlgorithm::SwappedCreateFunc swapped_convex_plane_create_func_;
 };
 }  // namespace tesseract::collision
 #endif  // TESSERACT_COLLISION_TESSERACT_COLLISION_CONFIGURATION_H

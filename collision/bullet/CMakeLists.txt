@@ -14,6 +14,7 @@ add_library(
   src/tesseract_compound_compound_collision_algorithm.cpp
   src/tesseract_collision_configuration.cpp
   src/tesseract_convex_convex_algorithm.cpp
+  src/tesseract_convex_plane_algorithm.cpp
   src/tesseract_convex_sdf_algorithm.cpp
   src/tesseract_sdf_collision_shape.cpp
   src/tesseract_sdf_sdf_algorithm.cpp

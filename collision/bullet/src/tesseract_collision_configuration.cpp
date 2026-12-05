@@ -171,6 +171,15 @@ btCollisionAlgorithmCreateFunc* TesseractCollisionConfiguration::getCollisionAlg
   if ((proxyType0 == SDF_SHAPE_PROXYTYPE) && btBroadphaseProxy::isConvex(proxyType1))
     return &swapped_convex_sdf_create_func_;
 
+  // Stock Bullet collides a btStaticPlaneShape as a half-space; a Plane geometry is a two-sided sheet. A plane
+  // against another concave shape (a plane, a field) goes to the same algorithm, which refuses the pair rather than
+  // leave it to Bullet's empty algorithm; a compound recurses into its children first.
+  if (!btBroadphaseProxy::isCompound(proxyType0) && (proxyType1 == STATIC_PLANE_PROXYTYPE))
+    return &convex_plane_create_func_;
+
+  if ((proxyType0 == STATIC_PLANE_PROXYTYPE) && !btBroadphaseProxy::isCompound(proxyType1))
+    return &swapped_convex_plane_create_func_;
+
   return btDefaultCollisionConfiguration::getCollisionAlgorithmCreateFunc(proxyType0, proxyType1);
 }
 
@@ -185,6 +194,12 @@ btCollisionAlgorithmCreateFunc* TesseractCollisionConfiguration::getClosestPoint
 
   if ((proxyType0 == SDF_SHAPE_PROXYTYPE) && btBroadphaseProxy::isConvex(proxyType1))
     return &swapped_convex_sdf_create_func_;
+
+  if (!btBroadphaseProxy::isCompound(proxyType0) && (proxyType1 == STATIC_PLANE_PROXYTYPE))
+    return &convex_plane_create_func_;
+
+  if ((proxyType0 == STATIC_PLANE_PROXYTYPE) && !btBroadphaseProxy::isCompound(proxyType1))
+    return &swapped_convex_plane_create_func_;
 
   return btDefaultCollisionConfiguration::getClosestPointsAlgorithmCreateFunc(proxyType0, proxyType1);
 }

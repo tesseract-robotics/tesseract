@@ -239,12 +239,10 @@ btTransform getLinkTransformFromCOW(const btCollisionObjectWrapper* cow);
  * @brief Get the index of the link shape a contact wrapper belongs to, among the link's shapes added to its compound
  * @details A link with one geometry reports 0. Otherwise the link's top level shape is a compound, and the index is
  * the child index, in that compound, of the wrapper directly below the root, however deep the contact wrapper is
- * nested. The compound holds only the link's non-empty shapes, in the order of its collision geometries: a geometry
- * for which createShapePrimitive returns nullptr (e.g. an empty mesh or an empty SDF grid) is not added, so a later
- * geometry's index is its index in getCollisionGeometries() minus the number of geometries skipped before it.
+ * nested. A geometry without a Bullet shape is refused when the link is added, so the compound holds every geometry of
+ * the link and the child index is the index in getCollisionGeometries().
  * @param cow Bullet collision object wrapper of the contacting (leaf) shape
- * @return Child index of the contacting shape in the link's compound, which equals its index in the link's collision
- * geometries only when no earlier geometry was skipped
+ * @return Index of the contacting shape in the link's collision geometries
  */
 int getLinkShapeIndexFromCOW(const btCollisionObjectWrapper* cow);
 
@@ -467,7 +465,8 @@ struct CastCollisionCollector : public btCollisionWorld::ContactResultCallback
 /**
  * @brief Create the cast version of a collision object
  * @details Every convex shape is wrapped in a CastHullShape. Compound shapes are rebuilt with the same children, in the
- * same order and with the same child transforms, at any depth of nesting.
+ * same order and with the same child transforms, at any depth of nesting. A plane has no swept hull and is kept as is,
+ * so it collides while its link is static (see checkSweepable).
  * @param cow The collision object
  * @return The cast collision object
  */
@@ -483,6 +482,15 @@ COW::Ptr makeCastCollisionObject(const COW::Ptr& cow);
  * @param tf2 The link pose at the end of the motion
  */
 void updateCastShapeTransforms(btCollisionShape* shape, const btTransform& tf1, const btTransform& tf2);
+
+/**
+ * @brief Throw, naming the link, if a cast collision object holds a shape that cannot be swept
+ *
+ * makeCastCollisionObject keeps a plane as is, so a static plane collides with swept shapes; a plane has no
+ * swept hull, so sweeping its link is refused before any transform changes.
+ * @param cast_cow The cast collision object about to be swept
+ */
+void checkSweepable(const COW& cast_cow);
 
 /**
  * @brief Update the Broadphase AABB for the input collision object

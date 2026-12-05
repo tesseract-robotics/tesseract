@@ -372,6 +372,7 @@ void BulletCastBVHManager::setCollisionObjectsTransform(const tesseract::common:
   {
     COW::Ptr& cow = it->second;
     assert(cow->m_collisionFilterGroup == btBroadphaseProxy::KinematicFilter);
+    checkSweepable(*cow);
 
     btTransform tf1 = convertEigenToBt(pose1);
     btTransform tf2 = convertEigenToBt(pose2);
