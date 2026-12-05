@@ -214,6 +214,17 @@ void GetAverageSupport(const btConvexShape* shape,
                        btVector3& outpt);
 
 /**
+ * @brief Get the direction of a shape's support set when that set is a segment
+ * @details The support set is a segment for a normal perpendicular to an edge of a polyhedron, or to the axis of a
+ * cylinder or a capsule. A cone's side is not covered.
+ * @param shape The convex shape
+ * @param localNormal The unit normal in the shape's coordinate system
+ * @param outdir The unit direction of the segment in the shape's coordinate system, set when true is returned
+ * @return True if the support set is a segment, false if it is a point or a face
+ */
+bool GetSupportSegmentDirection(const btConvexShape* shape, const btVector3& localNormal, btVector3& outdir);
+
+/**
  * @brief This transversus the parent tree to find the base object and return its world transform
  * This should be the links transform and it should only need to transverse twice at max.
  * @param cow Bullet collision object wrapper.

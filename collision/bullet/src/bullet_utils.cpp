@@ -727,6 +727,92 @@ void GetAverageSupport(const btConvexShape* shape, const btVector3& localNormal,
   }
 }
 
+bool GetSupportSegmentDirection(const btConvexShape* shape, const btVector3& localNormal, btVector3& outdir)
+{
+  const auto* pshape = dynamic_cast<const btPolyhedralConvexShape*>(shape);
+  if (pshape != nullptr)
+  {
+    // The support set is spanned by the vertices whose support is within BULLET_EPSILON of the maximum
+    const int nPts = pshape->getNumVertices();
+    btVector3 pt;
+    btScalar maxSupport = -std::numeric_limits<btScalar>::max();
+    for (int i = 0; i < nPts; ++i)
+    {
+      pshape->getVertex(i, pt);
+      maxSupport = btMax(maxSupport, pt.dot(localNormal));
+    }
+
+    // The support vertex furthest from the first one gives the direction, if the support set is a segment
+    btVector3 first(0, 0, 0);
+    btVector3 furthest(0, 0, 0);
+    btScalar furthestDist2 = -1;
+    for (int i = 0; i < nPts; ++i)
+    {
+      pshape->getVertex(i, pt);
+      if (pt.dot(localNormal) < maxSupport - BULLET_EPSILON)
+        continue;
+
+      if (furthestDist2 < 0)
+      {
+        first = pt;
+        furthestDist2 = 0;
+      }
+      else if ((pt - first).length2() > furthestDist2)
+      {
+        furthest = pt;
+        furthestDist2 = (pt - first).length2();
+      }
+    }
+
+    // A single vertex
+    if (furthestDist2 < BULLET_LENGTH_TOLERANCE * BULLET_LENGTH_TOLERANCE)
+      return false;
+
+    outdir = (furthest - first).normalized();
+
+    // A face: a support vertex lies off the line through the two
+    for (int i = 0; i < nPts; ++i)
+    {
+      pshape->getVertex(i, pt);
+      if (pt.dot(localNormal) < maxSupport - BULLET_EPSILON)
+        continue;
+
+      const btVector3 offset = pt - first;
+      if ((offset - offset.dot(outdir) * outdir).length2() > BULLET_LENGTH_TOLERANCE * BULLET_LENGTH_TOLERANCE)
+        return false;
+    }
+    return true;
+  }
+
+  // The side of a cylinder or a capsule is a segment along the axis. It is the support set when its two ends are
+  // both support points: their supports differ by the side's length along the normal.
+  int axis{ 0 };
+  btScalar length{ 0 };
+  if (shape->getShapeType() == CYLINDER_SHAPE_PROXYTYPE)
+  {
+    const auto* cylinder = static_cast<const btCylinderShape*>(shape);  // NOLINT
+    axis = cylinder->getUpAxis();
+    length = 2 * cylinder->getHalfExtentsWithMargin()[axis];
+  }
+  else if (shape->getShapeType() == CAPSULE_SHAPE_PROXYTYPE)
+  {
+    const auto* capsule = static_cast<const btCapsuleShape*>(shape);  // NOLINT
+    axis = capsule->getUpAxis();
+    length = 2 * capsule->getHalfHeight();
+  }
+  else
+  {
+    return false;
+  }
+
+  if (btFabs(localNormal[axis]) * length > BULLET_EPSILON)
+    return false;
+
+  outdir.setValue(0, 0, 0);
+  outdir[axis] = 1;
+  return true;
+}
+
 btTransform getLinkTransformFromCOW(const btCollisionObjectWrapper* cow)
 {
   if (cow->m_parent != nullptr)
@@ -891,9 +977,51 @@ void calculateContinuousData(ContactResult* col,
         convertBtToEigen(link_tf_inv * (shape_tfWorld0 * ((shape_ptLocal0 + shape_ptLocal1) / 2.0)));
     col->cc_type[link_index] = ContinuousCollisionType::CCType_Between;
 
+    // When the support set is a segment (an edge of a polyhedron, the side of a cylinder or a capsule) the casted
+    // contact point is offset from the support point along that segment, so it does not lie on the path between
+    // the two support points and the ratio of its distances to them is not the time. The time is then where the
+    // contact point projects onto the path across the segment: pt = pt0 + time * path + an offset along the segment.
+    btVector3 path_across = shape_ptWorld1 - shape_ptWorld0;
+    btVector3 segment_dir(0, 0, 0);
+    btVector3 segment_dirLocal;
+    if (GetSupportSegmentDirection(shape->m_shape, shape_normalLocal0, segment_dirLocal))
+      segment_dir += shape_tfWorld0.getBasis() * segment_dirLocal;
+    if (GetSupportSegmentDirection(shape->m_shape, shape_normalLocal1, segment_dirLocal))
+    {
+      const btVector3 segment_dir1 = shape_tfWorld1.getBasis() * segment_dirLocal;
+      segment_dir += (segment_dir.dot(segment_dir1) < 0) ? -segment_dir1 : segment_dir1;
+    }
+    const bool is_segment = !segment_dir.fuzzyZero();
+    if (is_segment)
+    {
+      segment_dir.normalize();
+      path_across -= path_across.dot(segment_dir) * segment_dir;
+    }
+
     if (l0c + l1c < BULLET_LENGTH_TOLERANCE)
     {
       col->cc_time[link_index] = .5;
+    }
+    else if (is_segment && path_across.length() > BULLET_LENGTH_TOLERANCE)
+    {
+      // How far along the path the contact point is. At an end of the path, or beyond it, the contact is at the
+      // start or final location: the supports differ by less than BULLET_SUPPORT_FUNC_TOLERANCE there.
+      const btScalar path_length = path_across.length();
+      const btScalar along = (pt_world - shape_ptWorld0).dot(path_across) / path_length;
+      if (along < BULLET_LENGTH_TOLERANCE)
+      {
+        col->cc_time[link_index] = 0;
+        col->cc_type[link_index] = ContinuousCollisionType::CCType_Time0;
+      }
+      else if (along > path_length - BULLET_LENGTH_TOLERANCE)
+      {
+        col->cc_time[link_index] = 1;
+        col->cc_type[link_index] = ContinuousCollisionType::CCType_Time1;
+      }
+      else
+      {
+        col->cc_time[link_index] = static_cast<double>(along / path_length);
+      }
     }
     else
     {
