@@ -29,6 +29,7 @@
 #include <tesseract/common/eigen_types.h>
 TESSERACT_COMMON_IGNORE_WARNINGS_PUSH
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 #include <string>
 #include <Eigen/Core>
@@ -47,8 +48,8 @@ public:
   using std::invalid_argument::invalid_argument;
 };
 
-/** @brief Uses Eigen/Splines to fit a 3rd order B-Spline to the input data and provides an operator for retrieving
- * intermediate points
+/** @brief Uses Eigen/Splines to fit a B-Spline (3rd order unless requested otherwise) to the input data and provides
+ * operators for retrieving intermediate points and their derivatives
  *
  * Note: B-Spline may be lower order than requested for short input vectors */
 class SplineFunction
@@ -98,16 +99,23 @@ public:
    * @param x_vec Independent variable, strictly increasing, at least two values. Probably time for most motion planning
    * problems
    * @param y_vec Dependent variable, same size as x_vec. Probably joint values for most motion planning problems.
-   * @throws SplineInputError if the inputs are inconsistent, non-finite or x_vec is not strictly increasing
+   * @param degree Requested degree of the B-Spline, at least 1. The spline has degree - 1 continuous derivatives. It
+   * is lowered to x_vec.size() - 1 for short input vectors.
+   * @throws SplineInputError if the inputs are inconsistent, non-finite, x_vec is not strictly increasing or degree
+   * is zero
    */
-  SplineFunction(const Eigen::Ref<Eigen::VectorXd>& x_vec, const Eigen::Ref<Eigen::VectorXd>& y_vec)
+  SplineFunction(const Eigen::Ref<Eigen::VectorXd>& x_vec,
+                 const Eigen::Ref<Eigen::VectorXd>& y_vec,
+                 unsigned degree = 3)
   {
     validate(x_vec, y_vec);
+    if (degree < 1)
+      throw SplineInputError("SplineFunction: degree must be at least 1");
     x_min_ = x_vec[0];
     x_max_ = x_vec[x_vec.size() - 1];
-    // Scale x values to [0:1] and curve fit with a 3rd order B-Spline.
+    // Scale x values to [0:1] and curve fit with a B-Spline of the requested degree.
     spline_ = Eigen::SplineFitting<Eigen::Spline<double, 1>>::Interpolate(
-        y_vec.transpose(), std::min<long>(x_vec.rows() - 1, 3), scaledValues(x_vec));
+        y_vec.transpose(), std::min<long>(x_vec.rows() - 1, static_cast<long>(degree)), scaledValues(x_vec));
   }
 
   /** @brief Returns the y value at point x in the spline */
@@ -122,6 +130,32 @@ public:
   {
     return x_vec.unaryExpr([this](double x) { return spline_(scaledValue(x))(0); });
   }
+
+  /**
+   * @brief Returns the derivative d^order y / dx^order at point x in the spline
+   * @param x Point at which to evaluate, in the units of x_vec
+   * @param order Order of the derivative. Order 0 is the value; orders above the degree of the spline are zero.
+   * @throws SplineInputError if order is negative
+   */
+  double derivative(double x, int order) const
+  {
+    if (order < 0)
+      throw SplineInputError("SplineFunction: derivative order must not be negative, got " + std::to_string(order));
+    if (order > degree())
+      return 0.0;
+    // The spline is fit over u = (x - x_min) / (x_max - x_min), so each derivative in x picks up a factor du/dx.
+    const auto derivatives = spline_.derivatives(scaledValue(x), static_cast<Eigen::DenseIndex>(order));
+    return derivatives(0, order) / std::pow(x_max_ - x_min_, order);
+  }
+
+  /** @brief Returns a vector with the derivative d^order y / dx^order for each x in the input vector */
+  Eigen::VectorXd derivative(const Eigen::Ref<Eigen::VectorXd>& x_vec, int order) const
+  {
+    return x_vec.unaryExpr([this, order](double x) { return derivative(x, order); });
+  }
+
+  /** @brief Returns the degree of the fitted B-Spline, which is lower than requested for short input vectors */
+  int degree() const { return static_cast<int>(spline_.degree()); }
 
 private:
   /** @brief Throws SplineInputError unless x_vec and y_vec define a spline: equal sizes, at least two points, all
