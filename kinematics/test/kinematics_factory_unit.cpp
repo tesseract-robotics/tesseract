@@ -31,6 +31,8 @@ TESSERACT_COMMON_IGNORE_WARNINGS_POP
 #include <tesseract/kinematics/kinematics_plugin_factory.h>
 #include <tesseract/kinematics/rop_factory.h>
 #include <tesseract/kinematics/rep_factory.h>
+#include <tesseract/kinematics/calibrated_factory.h>
+#include <tesseract/kinematics/calibrated_inv_kin.h>
 #include <tesseract/kinematics/kdl/kdl_factories.h>
 #include <tesseract/kinematics/opw/opw_factory.h>
 #include <tesseract/kinematics/ur/ur_factory.h>
@@ -1362,6 +1364,115 @@ TEST(TesseractKinematicsFactoryUnit, LoadREPKinematicsUnit)  // NOLINT
     YAML::Node config = tesseract::common::loadYamlString(yaml_string, locator);
     auto plugin = config["kinematic_plugins"]["inv_kin_plugins"]["manipulator"]["plugins"]["REPInvKin"];
     plugin["config"]["manipulator"].remove("class");
+
+    EXPECT_THROW(KinematicsPluginFactory factory(config, locator), std::runtime_error);  // NOLINT
+  }
+}
+
+TEST(TesseractKinematicsFactoryUnit, LoadCalibratedKinematicsUnit)  // NOLINT
+{
+  using namespace tesseract::scene_graph;
+
+  tesseract::common::GeneralResourceLocator locator;
+  tesseract::scene_graph::SceneGraph::UPtr scene_graph = getSceneGraphABB(locator);
+  tesseract::scene_graph::KDLStateSolver state_solver(*scene_graph);
+  tesseract::scene_graph::SceneState scene_state = state_solver.getState();
+
+  std::string yaml_string =
+      R"(kinematic_plugins:
+           inv_kin_plugins:
+             manipulator:
+               default: CalibratedInvKin
+               plugins:
+                 CalibratedInvKin:
+                   class: CalibratedInvKinFactory
+                   config:
+                     nominal:
+                       class: OPWInvKinFactory
+                       config:
+                         base_link: base_link
+                         tip_link: tool0
+                         params:
+                           a1: 0.100
+                           a2: -0.135
+                           b: 0.00
+                           c1: 0.615
+                           c2: 0.705
+                           c3: 0.755
+                           c4: 0.085
+                           offsets: [0, 0, -1.57079632679, 0, 0, 0]
+                           sign_corrections: [1, 1, 1, 1, 1, 1]
+                     calibrated:
+                       class: KDLFwdKinChainFactory
+                       config:
+                         base_link: base_link
+                         tip_link: tool0
+                     max_iterations: 7
+                     position_tolerance: 1.0e-7
+                     orientation_tolerance: 2.0e-7
+                     damping: 1.0e-8
+                     max_joint_displacement: 0.05)";
+
+  const auto plugin_path = [](YAML::Node& config) {
+    return config["kinematic_plugins"]["inv_kin_plugins"]["manipulator"]["plugins"]["CalibratedInvKin"];
+  };
+
+  {
+    KinematicsPluginFactory factory(yaml_string, locator);
+    auto inv_kin = factory.createInvKin("manipulator", "CalibratedInvKin", *scene_graph, scene_state);
+    ASSERT_TRUE(inv_kin != nullptr);
+    EXPECT_EQ(inv_kin->getSolverName(), "CalibratedInvKin");
+    EXPECT_EQ(inv_kin->numJoints(), 6);
+
+    const auto* calibrated = dynamic_cast<const CalibratedInvKin*>(inv_kin.get());
+    ASSERT_TRUE(calibrated != nullptr);
+    EXPECT_EQ(calibrated->getConfig().max_iterations, 7);
+    EXPECT_DOUBLE_EQ(calibrated->getConfig().position_tolerance, 1.0e-7);
+    EXPECT_DOUBLE_EQ(calibrated->getConfig().orientation_tolerance, 2.0e-7);
+    EXPECT_DOUBLE_EQ(calibrated->getConfig().damping, 1.0e-8);
+    EXPECT_DOUBLE_EQ(calibrated->getConfig().max_joint_displacement, 0.05);
+  }
+  {  // Refinement parameters are optional
+    YAML::Node config = tesseract::common::loadYamlString(yaml_string, locator);
+    YAML::Node plugin_config = plugin_path(config)["config"];
+    for (const auto* key :
+         { "max_iterations", "position_tolerance", "orientation_tolerance", "damping", "max_joint_displacement" })
+      plugin_config.remove(key);
+
+    KinematicsPluginFactory factory(config, locator);
+    auto inv_kin = factory.createInvKin("manipulator", "CalibratedInvKin", *scene_graph, scene_state);
+    ASSERT_TRUE(inv_kin != nullptr);
+    EXPECT_EQ(dynamic_cast<const CalibratedInvKin&>(*inv_kin).getConfig().max_iterations, 10);
+  }
+  {  // Calibrated chain does not end at the nominal tip link
+    YAML::Node config = tesseract::common::loadYamlString(yaml_string, locator);
+    plugin_path(config)["config"]["calibrated"]["config"]["tip_link"] = "link_6";
+
+    KinematicsPluginFactory factory(config, locator);
+    EXPECT_TRUE(factory.createInvKin("manipulator", "CalibratedInvKin", *scene_graph, scene_state) == nullptr);
+  }
+  {  // Invalid tolerance
+    YAML::Node config = tesseract::common::loadYamlString(yaml_string, locator);
+    plugin_path(config)["config"]["position_tolerance"] = 0.0;
+
+    KinematicsPluginFactory factory(config, locator);
+    EXPECT_TRUE(factory.createInvKin("manipulator", "CalibratedInvKin", *scene_graph, scene_state) == nullptr);
+  }
+  {  // Invalid nominal class
+    YAML::Node config = tesseract::common::loadYamlString(yaml_string, locator);
+    plugin_path(config)["config"]["nominal"]["class"] = "DoesNotExistFactory";
+
+    EXPECT_THROW(KinematicsPluginFactory factory(config, locator), std::runtime_error);  // NOLINT
+  }
+  {  // Invalid calibrated class
+    YAML::Node config = tesseract::common::loadYamlString(yaml_string, locator);
+    plugin_path(config)["config"]["calibrated"]["class"] = "DoesNotExistFactory";
+
+    EXPECT_THROW(KinematicsPluginFactory factory(config, locator), std::runtime_error);  // NOLINT
+  }
+  {  // Missing nominal
+    YAML::Node config = tesseract::common::loadYamlString(yaml_string, locator);
+    plugin_path(config)["config"].remove("nominal");
 
     EXPECT_THROW(KinematicsPluginFactory factory(config, locator), std::runtime_error);  // NOLINT
   }
