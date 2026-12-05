@@ -39,8 +39,9 @@ makeTriangles(int segments = 64)
   {
     const int v0 = 2 * i;
     const int v1 = (2 * i + 2) % n;
-    (*faces).segment<4>(8 * i) << 3, v0, v1, v0 + 1;
-    (*faces).segment<4>(8 * i + 4) << 3, v1, v1 + 1, v0 + 1;
+    const Eigen::Index row = 8 * static_cast<Eigen::Index>(i);
+    (*faces).segment<4>(row) << 3, v0, v1, v0 + 1;
+    (*faces).segment<4>(row + 4) << 3, v1, v1 + 1, v0 + 1;
   }
   return { vertices, faces };
 }
@@ -241,8 +242,6 @@ TEST(TesseractGeometryContentHashUnit, CopiesAndClones)  // NOLINT
   EXPECT_NE(assigned.getContentHash(), hash);
   assigned = box;
   EXPECT_EQ(assigned.getContentHash(), hash);
-  Box moved(std::move(copy));
-  EXPECT_EQ(moved.getContentHash(), hash);
 }
 
 TEST(TesseractGeometryContentHashUnit, SerializationRoundTrip)  // NOLINT

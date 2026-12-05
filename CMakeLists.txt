@@ -35,6 +35,7 @@ set(COVERAGE_EXCLUDE
     ${CMAKE_CURRENT_LIST_DIR}/visualization/test/*
     ${CMAKE_CURRENT_LIST_DIR}/include/collision/test_suite/*
     ${CMAKE_CURRENT_LIST_DIR}/include/collision/vhacd/*
+    ${CMAKE_CURRENT_LIST_DIR}/third_party/*
     /*/install/*
     /*/devel/*
     /*/gtest/*
