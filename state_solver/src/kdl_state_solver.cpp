@@ -23,6 +23,7 @@
  */
 #include <tesseract/common/macros.h>
 TESSERACT_COMMON_IGNORE_WARNINGS_PUSH
+#include <atomic>
 #include <mutex>
 TESSERACT_COMMON_IGNORE_WARNINGS_POP
 
@@ -463,8 +464,10 @@ void KDLStateSolver::rebuildSegmentCache()
 
   root_element_ = &data_.tree.getRootSegment()->second;
 
-  // The cached jacobian solvers hold a copy of the previous tree.
+  // The cached jacobian solvers hold a copy of the previous tree. A new owner retires every
+  // thread's cached pointer into them (getJacobianSolver).
   jac_solvers_.clear();
+  jac_solvers_owner_ = nextJacobianSolversOwner();
 }
 
 void KDLStateSolver::calculateTransforms(tesseract::common::LinkIdTransformMap& link_transforms,
@@ -507,15 +510,40 @@ void KDLStateSolver::calculateTransforms(tesseract::common::LinkIdTransformMap& 
   }
 }
 
+std::uint64_t KDLStateSolver::nextJacobianSolversOwner()
+{
+  // Relaxed suffices: only uniqueness is needed, and fetch_add gives every caller its own value.
+  static std::atomic<std::uint64_t> next{ 1 };
+  return next.fetch_add(1, std::memory_order_relaxed);
+}
+
 KDL::TreeJntToJacSolver& KDLStateSolver::getJacobianSolver() const
 {
+  // The solver this thread was last handed, and the jac_solvers_owner_ it was handed under. It is
+  // valid while that owner is current: the entry it points into is erased only by clearing
+  // jac_solvers_ (which renews the owner) or by destroying the state solver (whose owner no later
+  // solver can carry, as owners are never reused). Owner 0 is never issued, so the empty cache
+  // matches nothing. The owner is read without the lock: it changes only in non-const members,
+  // which, as for every non-const member, must not run concurrently with const ones.
+  struct CachedSolver
+  {
+    std::uint64_t owner{ 0 };
+    KDL::TreeJntToJacSolver* solver{ nullptr };
+  };
+  thread_local CachedSolver cached;
+  if (cached.owner == jac_solvers_owner_)
+    return *cached.solver;
+
   const std::thread::id id = std::this_thread::get_id();
 
   {
     const std::shared_lock<std::shared_mutex> lock(jac_solvers_mutex_);
     auto it = jac_solvers_.find(id);
     if (it != jac_solvers_.end())
+    {
+      cached = { jac_solvers_owner_, it->second.get() };
       return *(it->second);
+    }
   }
 
   const std::unique_lock<std::shared_mutex> lock(jac_solvers_mutex_);
@@ -528,6 +556,7 @@ KDL::TreeJntToJacSolver& KDLStateSolver::getJacobianSolver() const
     it = jac_solvers_.emplace(id, std::move(solver)).first;
   }
 
+  cached = { jac_solvers_owner_, it->second.get() };
   return *(it->second);
 }
 
