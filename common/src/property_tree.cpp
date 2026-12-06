@@ -866,8 +866,9 @@ YAML::Node PropertyTree::toYAML(bool exclude_attributes) const
   // emit children
   for (const auto& [key, child] : children_)
   {
-    // If the property is not required and is null then skip when excluding attributes
-    if (exclude_attributes && !child.isRequired() && child.isNull())
+    // If the property is not required and holds nothing, neither a value nor children, skip it when excluding
+    // attributes. A container has a null value of its own, so its children decide.
+    if (exclude_attributes && !child.isRequired() && !child)
       continue;
 
     node[key] = child.toYAML(exclude_attributes);
