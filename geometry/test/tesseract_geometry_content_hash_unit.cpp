@@ -6,6 +6,7 @@ TESSERACT_COMMON_IGNORE_WARNINGS_PUSH
 #include <memory>
 #include <thread>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 #include <boost/uuid/random_generator.hpp>
 #include <octomap/octomap.h>
@@ -242,6 +243,51 @@ TEST(TesseractGeometryContentHashUnit, CopiesAndClones)  // NOLINT
   EXPECT_NE(assigned.getContentHash(), hash);
   assigned = box;
   EXPECT_EQ(assigned.getContentHash(), hash);
+}
+
+TEST(TesseractGeometryContentHashUnit, AssignmentAndMove)  // NOLINT
+{
+  // Copy assignment from a geometry whose hash is not computed drops the target's cached hash
+  Box target(4, 5, 6);
+  const ContentHash old_hash = target.getContentHash();
+  const Box source(1, 2, 3);
+  target = source;
+  EXPECT_NE(target.getContentHash(), old_hash);
+  EXPECT_EQ(target.getContentHash(), Box(1, 2, 3).getContentHash());
+
+  // Self-assignment keeps it
+  const ContentHash hash = target.getContentHash();
+  const Box& alias = target;
+  target = alias;
+  EXPECT_EQ(target.getContentHash(), hash);
+
+  // Moves carry a computed hash, and a move from a geometry without one drops the target's
+  OpaqueGeometry hashed;
+  const ContentHash opaque_hash = hashed.getContentHash();
+  OpaqueGeometry moved(std::move(hashed));
+  EXPECT_EQ(moved.getContentHash(), opaque_hash);
+
+  OpaqueGeometry unhashed;
+  const ContentHash unhashed_hash = OpaqueGeometry(unhashed).getContentHash();  // a copy, so unhashed stays cold
+  moved = std::move(unhashed);
+  EXPECT_EQ(moved.getContentHash(), unhashed_hash);
+  EXPECT_NE(unhashed_hash, opaque_hash);
+
+  OpaqueGeometry move_assigned;
+  move_assigned = std::move(moved);
+  EXPECT_EQ(move_assigned.getContentHash(), unhashed_hash);
+}
+
+TEST(TesseractGeometryContentHashUnit, EmptyGeometries)  // NOLINT
+{
+  // Default-constructed meshes and octrees, as a deserializer makes them before reading, hash without data
+  const Mesh mesh;
+  const Octree octree;
+  EXPECT_EQ(mesh.getContentHash(), Mesh().getContentHash());
+  auto [vertices, faces] = makeTriangles(8);
+  EXPECT_NE(mesh.getContentHash(), Mesh(vertices, faces).getContentHash());
+  EXPECT_EQ(octree.getContentHash(), Octree().getContentHash());
+  EXPECT_NE(octree.getContentHash(), Octree(makeOctree(makeCloud()), OctreeSubType::BOX).getContentHash());
 }
 
 TEST(TesseractGeometryContentHashUnit, SerializationRoundTrip)  // NOLINT
