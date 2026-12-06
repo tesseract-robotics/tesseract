@@ -469,6 +469,26 @@ TEST(PropertyTreeSerialization, ToYAMLExcludeAttributes)  // NOLINT
   EXPECT_FALSE(yaml["_attributes"].IsDefined());
 }
 
+TEST(PropertyTreeSerialization, ToYAMLExcludeAttributesKeepsOptionalContainers)  // NOLINT
+{
+  // An optional container with children is kept; an optional property without a value or children is not
+  PropertyTree pt;
+  pt.setAttribute(TYPE, CONTAINER);
+  pt["outputs"].setAttribute(TYPE, CONTAINER);
+  pt["outputs"].setAttribute(REQUIRED, false);
+  pt["outputs"]["invalid_indices"].setValue(YAML::Node("indices"));
+  pt["outputs"]["invalid_indices"].setAttribute(TYPE, STRING);
+  pt["empty"].setAttribute(TYPE, CONTAINER);
+  pt["empty"].setAttribute(REQUIRED, false);
+  pt["unset"].setAttribute(TYPE, STRING);
+
+  YAML::Node yaml = pt.toYAML(/*exclude_attributes=*/true);
+  ASSERT_TRUE(yaml["outputs"].IsDefined());
+  EXPECT_EQ(yaml["outputs"]["invalid_indices"].as<std::string>(), "indices");
+  EXPECT_FALSE(yaml["empty"].IsDefined());
+  EXPECT_FALSE(yaml["unset"].IsDefined());
+}
+
 TEST(PropertyTreeSerialization, ToYAMLIncludeAttributes)  // NOLINT
 {
   PropertyTree pt;
