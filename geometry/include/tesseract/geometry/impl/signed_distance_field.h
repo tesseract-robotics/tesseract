@@ -317,6 +317,9 @@ public:
   bool operator==(const SignedDistanceField& rhs) const;
   bool operator!=(const SignedDistanceField& rhs) const;
 
+protected:
+  ContentHash computeContentHash() const override;
+
 private:
   /** @brief Throw if the domain is degenerate or any dimension is < 2. */
   void validateDomainAndDimensions() const;

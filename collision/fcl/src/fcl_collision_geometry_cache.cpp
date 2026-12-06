@@ -23,7 +23,6 @@
  * limitations under the License.
  */
 
-#include <cassert>
 #include <tesseract/collision/fcl/fcl_collision_geometry_cache.h>
 #include <tesseract/geometry/geometry.h>
 #include <mutex>
@@ -32,31 +31,31 @@ namespace tesseract::collision::fcl_internal
 {
 // Static member definitions
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
-std::map<boost::uuids::uuid, std::weak_ptr<fcl::CollisionGeometryd>> FCLCollisionGeometryCache::cache_;
+std::map<tesseract::geometry::ContentHash, std::weak_ptr<fcl::CollisionGeometryd>> FCLCollisionGeometryCache::cache_;
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 std::mutex FCLCollisionGeometryCache::mutex_;
 
 void FCLCollisionGeometryCache::insert(const std::shared_ptr<const tesseract::geometry::Geometry>& key,
                                        const std::shared_ptr<fcl::CollisionGeometryd>& value)
 {
-  assert(!key->getUUID().is_nil());
+  const tesseract::geometry::ContentHash hash = key->getContentHash();
   std::scoped_lock lock(mutex_);
-  cache_[key->getUUID()] = value;
+  cache_[hash] = value;
 }
 
 std::shared_ptr<fcl::CollisionGeometryd>
 FCLCollisionGeometryCache::get(const std::shared_ptr<const tesseract::geometry::Geometry>& key)
 {
-  assert(!key->getUUID().is_nil());
+  const tesseract::geometry::ContentHash hash = key->getContentHash();
   std::scoped_lock lock(mutex_);
-  auto it = cache_.find(key->getUUID());
+  auto it = cache_.find(hash);
   if (it != cache_.end())
   {
     std::shared_ptr<fcl::CollisionGeometryd> collision_shape = it->second.lock();
     if (collision_shape != nullptr)
       return collision_shape;
 
-    cache_.erase(key->getUUID());
+    cache_.erase(it);
   }
   return nullptr;
 }

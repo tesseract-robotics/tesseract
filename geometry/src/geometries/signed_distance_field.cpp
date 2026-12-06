@@ -1164,6 +1164,7 @@ void SignedDistanceField::setInterpolation(SignedDistanceFieldInterpolation inte
 {
   interpolation_ = interpolation;
   gradient_interpolation_ = interpolation;
+  invalidateContentHash();
 }
 
 SignedDistanceFieldInterpolation SignedDistanceField::getInterpolation() const { return interpolation_; }
@@ -1171,6 +1172,7 @@ SignedDistanceFieldInterpolation SignedDistanceField::getInterpolation() const {
 void SignedDistanceField::setGradientInterpolation(SignedDistanceFieldInterpolation interpolation)
 {
   gradient_interpolation_ = interpolation;
+  invalidateContentHash();
 }
 
 SignedDistanceFieldInterpolation SignedDistanceField::getGradientInterpolation() const
@@ -1231,5 +1233,47 @@ bool SignedDistanceField::operator==(const SignedDistanceField& rhs) const
   return equal;
 }
 bool SignedDistanceField::operator!=(const SignedDistanceField& rhs) const { return !operator==(rhs); }
+
+ContentHash SignedDistanceField::computeContentHash() const
+{
+  // A function-backed field answers from its function, which cannot be compared: identity, never a false match.
+  if (sampler_ != nullptr)
+    return Geometry::computeContentHash();
+
+  static_assert(sizeof(Eigen::Vector3d) == 3 * sizeof(double), "Eigen::Vector3d must be three packed doubles");
+  enum class Kind : std::uint8_t
+  {
+    DENSE,
+    SPARSE,
+    LEVELS
+  };
+  ContentHasher hasher;
+  hasher.add(getType());
+  if (sparse_ != nullptr)
+  {
+    hasher.add(Kind::SPARSE);
+    hasher.addRange(sparse_->nvdb());
+    hasher.add(sparse_->bandClamp());
+  }
+  else if (!levels_.empty())
+  {
+    hasher.add(Kind::LEVELS);
+    hasher.add(static_cast<std::uint64_t>(levels_.size()));
+    for (const auto& level : levels_)
+      hasher.add(level->getContentHash());
+  }
+  else
+  {
+    hasher.add(Kind::DENSE);
+    hasher.update(domain_.min().data(), sizeof(Eigen::Vector3d));
+    hasher.update(domain_.max().data(), sizeof(Eigen::Vector3d));
+    hasher.add(dimensions_.x()).add(dimensions_.y()).add(dimensions_.z());
+    hasher.addRange(distances_);
+  }
+  hasher.add(scale_.x()).add(scale_.y()).add(scale_.z());
+  hasher.add(interpolation_);
+  hasher.add(gradient_interpolation_);
+  return hasher.digest();
+}
 
 }  // namespace tesseract::geometry

@@ -42,4 +42,12 @@ bool Cone::operator==(const Cone& rhs) const
 }
 bool Cone::operator!=(const Cone& rhs) const { return !operator==(rhs); }
 
+ContentHash Cone::computeContentHash() const
+{
+  ContentHasher hasher;
+  hasher.add(getType());
+  hasher.add(r_).add(l_);
+  return hasher.digest();
+}
+
 }  // namespace tesseract::geometry

@@ -42,4 +42,12 @@ bool Cylinder::operator==(const Cylinder& rhs) const
 }
 bool Cylinder::operator!=(const Cylinder& rhs) const { return !operator==(rhs); }
 
+ContentHash Cylinder::computeContentHash() const
+{
+  ContentHasher hasher;
+  hasher.add(getType());
+  hasher.add(r_).add(l_);
+  return hasher.digest();
+}
+
 }  // namespace tesseract::geometry

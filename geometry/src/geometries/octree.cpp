@@ -23,6 +23,7 @@
 #include <tesseract/common/macros.h>
 TESSERACT_COMMON_IGNORE_WARNINGS_PUSH
 #include <octomap/octomap.h>
+#include <sstream>
 TESSERACT_COMMON_IGNORE_WARNINGS_POP
 
 #include <tesseract/common/utils.h>
@@ -186,5 +187,26 @@ bool Octree::operator==(const Octree& rhs) const
   return equal;
 }
 bool Octree::operator!=(const Octree& rhs) const { return !operator==(rhs); }
+
+ContentHash Octree::computeContentHash() const
+{
+  // The subtype and the tree as octomap writes it (resolution, structure and log-odds values), plus the occupancy
+  // threshold, which decides the occupied cells but is not part of octomap's stream. The pruned and binary flags
+  // describe how the tree was made and stored, not what it contains.
+  ContentHasher hasher;
+  hasher.add(getType());
+  hasher.add(sub_type_);
+  if (octree_ == nullptr)
+  {
+    hasher.add(std::uint64_t{ 0 });
+    return hasher.digest();
+  }
+  hasher.add(octree_->getOccupancyThres());
+  std::ostringstream stream;
+  octree_->write(stream);
+  const std::string data = stream.str();
+  hasher.addRange(data.data(), data.size());
+  return hasher.digest();
+}
 
 }  // namespace tesseract::geometry

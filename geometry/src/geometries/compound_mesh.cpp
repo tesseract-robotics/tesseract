@@ -92,4 +92,14 @@ bool CompoundMesh::operator==(const CompoundMesh& rhs) const
 }
 bool CompoundMesh::operator!=(const CompoundMesh& rhs) const { return !operator==(rhs); }
 
+ContentHash CompoundMesh::computeContentHash() const
+{
+  ContentHasher hasher;
+  hasher.add(getType());
+  hasher.add(static_cast<std::uint64_t>(meshes_.size()));
+  for (const auto& mesh : meshes_)
+    hasher.add(mesh->getContentHash());
+  return hasher.digest();
+}
+
 }  // namespace tesseract::geometry
