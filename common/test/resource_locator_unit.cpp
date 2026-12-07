@@ -230,6 +230,79 @@ TEST(ResourceLocatorUnit, BytesResourceSerializUnit)  // NOLINT
   tesseract::common::testSerialization<BytesResource>(resource, "BytesResource");
 }
 
+TEST(ResourceLocatorUnit, PolymorphicEqualityUnit)  // NOLINT
+{
+  using namespace tesseract::common;
+  std::filesystem::path file_path(__FILE__);
+  std::filesystem::path package_path = file_path.parent_path().parent_path().parent_path();
+
+  // Locators with different package paths resolve package:// urls differently
+  auto empty_locator = std::make_shared<GeneralResourceLocator>(std::vector<std::string>{});
+  auto empty_locator_copy = std::make_shared<GeneralResourceLocator>(std::vector<std::string>{});
+  auto package_locator = std::make_shared<GeneralResourceLocator>(std::vector<std::string>{});
+  EXPECT_TRUE(package_locator->addPath(package_path));
+  auto test_locator = std::make_shared<TestResourceLocator>();
+
+  // Compare through the base class, as the resources do with their parent
+  {
+    const ResourceLocator::ConstPtr base_empty = empty_locator;
+    const ResourceLocator::ConstPtr base_empty_copy = empty_locator_copy;
+    const ResourceLocator::ConstPtr base_package = package_locator;
+    const ResourceLocator::ConstPtr base_test = test_locator;
+
+    EXPECT_TRUE(*base_empty == *base_empty_copy);
+    EXPECT_FALSE(*base_empty != *base_empty_copy);
+    EXPECT_FALSE(*base_empty == *base_package);
+    EXPECT_TRUE(*base_empty != *base_package);
+
+    // Locators of different types are never equal, in either order
+    EXPECT_FALSE(*base_empty == *base_test);
+    EXPECT_FALSE(*base_test == *base_empty);
+
+    // A locator without state is equal to another of the same type
+    EXPECT_TRUE(*base_test == TestResourceLocator());
+  }
+
+  // BytesResource compares its parent locator, not only whether it has one
+  {
+    const std::vector<uint8_t> bytes{ 1, 2, 3, 4 };
+    const BytesResource with_empty("package://tesseract/package.xml", bytes, empty_locator);
+    const BytesResource with_empty_copy("package://tesseract/package.xml", bytes, empty_locator_copy);
+    const BytesResource with_package("package://tesseract/package.xml", bytes, package_locator);
+    const BytesResource with_test("package://tesseract/package.xml", bytes, test_locator);
+    const BytesResource without_parent("package://tesseract/package.xml", bytes);
+
+    EXPECT_TRUE(with_empty == with_empty_copy);
+    EXPECT_FALSE(with_empty == with_package);
+    EXPECT_TRUE(with_empty != with_package);
+    EXPECT_FALSE(with_empty == with_test);
+    EXPECT_FALSE(with_empty == without_parent);
+  }
+
+  // SimpleLocatedResource compares its parent locator, not only whether it has one
+  {
+    const SimpleLocatedResource with_empty("package://tesseract/package.xml", "file_path", empty_locator);
+    const SimpleLocatedResource with_empty_copy("package://tesseract/package.xml", "file_path", empty_locator_copy);
+    const SimpleLocatedResource with_package("package://tesseract/package.xml", "file_path", package_locator);
+
+    EXPECT_TRUE(with_empty == with_empty_copy);
+    EXPECT_FALSE(with_empty == with_package);
+    EXPECT_TRUE(with_empty != with_package);
+  }
+
+  // Resources of different types with the same url are not equal
+  {
+    const Resource::ConstPtr bytes_resource =
+        std::make_shared<BytesResource>("package://tesseract/package.xml", std::vector<uint8_t>{ 1 });
+    const Resource::ConstPtr file_resource =
+        std::make_shared<SimpleLocatedResource>("package://tesseract/package.xml", "file_path");
+
+    EXPECT_FALSE(*bytes_resource == *file_resource);
+    EXPECT_FALSE(*file_resource == *bytes_resource);
+    EXPECT_TRUE(pointersEqual(bytes_resource, bytes_resource));
+  }
+}
+
 int main(int argc, char** argv)
 {
   testing::InitGoogleTest(&argc, argv);

@@ -71,7 +71,15 @@ public:
    */
   virtual std::shared_ptr<Resource> locateResource(const std::string& url) const = 0;
 
-  bool operator==(const ResourceLocator& rhs) const;
+  /**
+   * @brief Check if two locators are equal
+   * @details The base implementation only checks that both have the same dynamic type, which is
+   * correct for a locator without state. A locator with state that affects how urls resolve must
+   * override this, call it first, and then compare its own members.
+   * @param rhs The locator to compare against
+   * @return True if the locators are equal
+   */
+  virtual bool operator==(const ResourceLocator& rhs) const;
   bool operator!=(const ResourceLocator& rhs) const;
 };
 
@@ -112,8 +120,7 @@ public:
 
   std::shared_ptr<Resource> locateResource(const std::string& url) const override;
 
-  bool operator==(const GeneralResourceLocator& rhs) const;
-  bool operator!=(const GeneralResourceLocator& rhs) const;
+  bool operator==(const ResourceLocator& rhs) const override;
 
   /**
    * @brief Add path to the resource locator
@@ -184,9 +191,6 @@ public:
    */
   virtual std::shared_ptr<std::istream> getResourceContentStream() const = 0;
 
-  bool operator==(const Resource& rhs) const;
-  bool operator!=(const Resource& rhs) const;
-
 private:
   template <class Archive>
   friend void ::tesseract::common::serialize(Archive& ar, Resource& obj);
@@ -229,8 +233,7 @@ public:
 
   Resource::Ptr locateResource(const std::string& url) const override final;
 
-  bool operator==(const SimpleLocatedResource& rhs) const;
-  bool operator!=(const SimpleLocatedResource& rhs) const;
+  bool operator==(const ResourceLocator& rhs) const override;
 
 private:
   std::string url_;
@@ -262,8 +265,7 @@ public:
   std::shared_ptr<std::istream> getResourceContentStream() const override final;
   Resource::Ptr locateResource(const std::string& url) const override final;
 
-  bool operator==(const BytesResource& rhs) const;
-  bool operator!=(const BytesResource& rhs) const;
+  bool operator==(const ResourceLocator& rhs) const override;
 
 private:
   std::string url_;
