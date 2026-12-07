@@ -65,6 +65,7 @@
 #include <tesseract/collision/contact_managers_plugin_factory.h>
 #include <tesseract/common/collision_margin_data.h>
 
+#include <mutex>
 #include <unordered_set>
 #include <utility>
 
@@ -2826,7 +2827,14 @@ std::shared_lock<std::shared_mutex> Environment::lockRead() const
 
 bool Environment::operator==(const Environment& rhs) const
 {
-  std::shared_lock<std::shared_mutex> lock(mutex_);
+  // Comparing to itself: avoid locking the same mutex twice on one thread
+  if (this == &rhs)
+    return true;
+
+  // Lock both environments together so concurrent a == b and b == a cannot deadlock
+  std::shared_lock<std::shared_mutex> lhs_lock(mutex_, std::defer_lock);
+  std::shared_lock<std::shared_mutex> rhs_lock(rhs.mutex_, std::defer_lock);
+  std::lock(lhs_lock, rhs_lock);
   return std::as_const<Implementation>(*impl_) == std::as_const<Implementation>(*rhs.impl_);
 }
 
