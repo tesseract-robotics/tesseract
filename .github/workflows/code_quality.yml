@@ -82,7 +82,7 @@ jobs:
 
       - name: Restore clang-tidy cache
         if: matrix.job_type == 'clang-tidy'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: .ctcache
           key: ctcache-clang-tidy-17-${{ github.run_id }}-${{ github.run_attempt }}
@@ -107,7 +107,7 @@ jobs:
       # Saved after a failed build too: the files that passed are still worth keeping.
       - name: Save clang-tidy cache
         if: ${{ !cancelled() && matrix.job_type == 'clang-tidy' }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: .ctcache
           key: ctcache-clang-tidy-17-${{ github.run_id }}-${{ github.run_attempt }}
