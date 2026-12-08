@@ -26,6 +26,7 @@
 TESSERACT_COMMON_IGNORE_WARNINGS_PUSH
 #include <fstream>
 #include <iostream>
+#include <typeinfo>
 #include <boost/algorithm/string/classification.hpp>
 #include <boost/algorithm/string/split.hpp>
 TESSERACT_COMMON_IGNORE_WARNINGS_POP
@@ -43,8 +44,8 @@ bool isRelativePath(const std::string& url)
   return (url.find("file:///") != 0 && url.find("package://") != 0 && path.is_relative());
 }
 
-bool ResourceLocator::operator==(const ResourceLocator& /*rhs*/) const { return true; }
-bool ResourceLocator::operator!=(const ResourceLocator& /*rhs*/) const { return false; }
+bool ResourceLocator::operator==(const ResourceLocator& rhs) const { return typeid(*this) == typeid(rhs); }
+bool ResourceLocator::operator!=(const ResourceLocator& rhs) const { return !operator==(rhs); }
 
 GeneralResourceLocator::GeneralResourceLocator(const std::vector<std::string>& environment_variables)
 {
@@ -196,15 +197,15 @@ std::shared_ptr<Resource> GeneralResourceLocator::locateResource(const std::stri
   return std::make_shared<SimpleLocatedResource>(url, mod_url, std::make_shared<GeneralResourceLocator>(*this));
 }
 
-bool GeneralResourceLocator::operator==(const GeneralResourceLocator& rhs) const
+bool GeneralResourceLocator::operator==(const ResourceLocator& rhs) const
 {
+  // checks the dynamic type
+  if (!ResourceLocator::operator==(rhs))
+    return false;
+  const auto& other = static_cast<const GeneralResourceLocator&>(rhs);
   return tesseract::common::isIdenticalMap<std::unordered_map<std::string, std::string>, std::string>(
-      package_paths_, rhs.package_paths_);
+      package_paths_, other.package_paths_);
 }
-bool GeneralResourceLocator::operator!=(const GeneralResourceLocator& rhs) const { return !operator==(rhs); }
-
-bool Resource::operator==(const Resource& /*rhs*/) const { return true; }
-bool Resource::operator!=(const Resource& /*rhs*/) const { return false; }
 
 SimpleLocatedResource::SimpleLocatedResource(std::string url, std::string filename, ResourceLocator::ConstPtr parent)
   : url_(std::move(url)), filename_(std::move(filename)), parent_(std::move(parent))
@@ -279,17 +280,18 @@ tesseract::common::Resource::Ptr SimpleLocatedResource::locateResource(const std
   return parent_->locateResource(url);
 }
 
-bool SimpleLocatedResource::operator==(const SimpleLocatedResource& rhs) const
+bool SimpleLocatedResource::operator==(const ResourceLocator& rhs) const
 {
+  // checks the dynamic type
+  if (!ResourceLocator::operator==(rhs))
+    return false;
+  const auto& other = static_cast<const SimpleLocatedResource&>(rhs);
   bool equal = true;
-  equal &= Resource::operator==(rhs);
-  equal &= url_ == rhs.url_;
-  equal &= filename_ == rhs.filename_;
-  equal &= tesseract::common::pointersEqual(parent_, rhs.parent_);
+  equal &= url_ == other.url_;
+  equal &= filename_ == other.filename_;
+  equal &= tesseract::common::pointersEqual(parent_, other.parent_);
   return equal;
 }
-
-bool SimpleLocatedResource::operator!=(const SimpleLocatedResource& rhs) const { return !operator==(rhs); }
 
 BytesResource::BytesResource(std::string url, std::vector<uint8_t> bytes, ResourceLocator::ConstPtr parent)
   : url_(std::move(url)), bytes_(std::move(bytes)), parent_(std::move(parent))
@@ -337,16 +339,17 @@ Resource::Ptr BytesResource::locateResource(const std::string& url) const
   return parent_->locateResource(new_url);
 }
 
-bool BytesResource::operator==(const BytesResource& rhs) const
+bool BytesResource::operator==(const ResourceLocator& rhs) const
 {
+  // checks the dynamic type
+  if (!ResourceLocator::operator==(rhs))
+    return false;
+  const auto& other = static_cast<const BytesResource&>(rhs);
   bool equal = true;
-  equal &= Resource::operator==(rhs);
-  equal &= url_ == rhs.url_;
-  equal &= bytes_ == rhs.bytes_;
-  equal &= tesseract::common::pointersEqual(parent_, rhs.parent_);
+  equal &= url_ == other.url_;
+  equal &= bytes_ == other.bytes_;
+  equal &= tesseract::common::pointersEqual(parent_, other.parent_);
   return equal;
 }
-
-bool BytesResource::operator!=(const BytesResource& rhs) const { return !operator==(rhs); }
 
 }  // namespace tesseract::common
