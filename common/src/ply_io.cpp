@@ -297,8 +297,8 @@ int loadSimplePlyFile(const std::string& path,
     }
 
     auto num_verts = std::stoi(tokens[0]);
-    assert(num_verts == (tokens.size() - 1));
     assert(num_verts >= 3);
+    assert(static_cast<std::size_t>(num_verts) == (tokens.size() - 1));
     if (triangles_only && num_verts > 3)
     {
       local_faces.push_back(3);
