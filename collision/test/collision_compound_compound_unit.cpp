@@ -42,6 +42,116 @@ TEST(TesseractCollisionUnit, BulletContinuousBVHCollisionCompoundCompoundUnit)  
   test_suite::runTest(checker);
 }
 
+// Cast objects whose compound shape nests another compound (issue #1371), one case per nested form
+
+TEST(TesseractCollisionUnit, BulletContinuousSimpleCastNestedMeshOffsetPoseUnit)  // NOLINT
+{
+  BulletCastSimpleManager checker;
+  test_suite::runTestCastNestedMeshOffsetPose(checker);
+}
+
+TEST(TesseractCollisionUnit, BulletContinuousBVHCastNestedMeshOffsetPoseUnit)  // NOLINT
+{
+  BulletCastBVHManager checker;
+  test_suite::runTestCastNestedMeshOffsetPose(checker);
+}
+
+TEST(TesseractCollisionUnit, BulletContinuousSimpleCastNestedMeshRotatedPoseContactUnit)  // NOLINT
+{
+  BulletCastSimpleManager checker;
+  test_suite::runTestCastNestedMeshRotatedPoseContact(checker);
+}
+
+TEST(TesseractCollisionUnit, BulletContinuousBVHCastNestedMeshRotatedPoseContactUnit)  // NOLINT
+{
+  BulletCastBVHManager checker;
+  test_suite::runTestCastNestedMeshRotatedPoseContact(checker);
+}
+
+TEST(TesseractCollisionUnit, BulletContinuousSimpleCastNestedMeshRotatedPoseNoContactUnit)  // NOLINT
+{
+  BulletCastSimpleManager checker;
+  test_suite::runTestCastNestedMeshRotatedPoseNoContact(checker);
+}
+
+TEST(TesseractCollisionUnit, BulletContinuousBVHCastNestedMeshRotatedPoseNoContactUnit)  // NOLINT
+{
+  BulletCastBVHManager checker;
+  test_suite::runTestCastNestedMeshRotatedPoseNoContact(checker);
+}
+
+TEST(TesseractCollisionUnit, BulletContinuousSimpleCastNestedMeshSecondShapeUnit)  // NOLINT
+{
+  BulletCastSimpleManager checker;
+  test_suite::runTestCastNestedMeshSecondShape(checker);
+}
+
+TEST(TesseractCollisionUnit, BulletContinuousBVHCastNestedMeshSecondShapeUnit)  // NOLINT
+{
+  BulletCastBVHManager checker;
+  test_suite::runTestCastNestedMeshSecondShape(checker);
+}
+
+TEST(TesseractCollisionUnit, BulletContinuousSimpleCastNestedOctreeOffsetPoseUnit)  // NOLINT
+{
+  BulletCastSimpleManager checker;
+  test_suite::runTestCastNestedOctreeOffsetPose(checker);
+}
+
+TEST(TesseractCollisionUnit, BulletContinuousBVHCastNestedOctreeOffsetPoseUnit)  // NOLINT
+{
+  BulletCastBVHManager checker;
+  test_suite::runTestCastNestedOctreeOffsetPose(checker);
+}
+
+TEST(TesseractCollisionUnit, BulletContinuousSimpleCastNestedOctreeSecondShapeUnit)  // NOLINT
+{
+  BulletCastSimpleManager checker;
+  test_suite::runTestCastNestedOctreeSecondShape(checker);
+}
+
+TEST(TesseractCollisionUnit, BulletContinuousBVHCastNestedOctreeSecondShapeUnit)  // NOLINT
+{
+  BulletCastBVHManager checker;
+  test_suite::runTestCastNestedOctreeSecondShape(checker);
+}
+
+TEST(TesseractCollisionUnit, BulletContinuousSimpleCastNestedCompoundConvexMeshOffsetPoseUnit)  // NOLINT
+{
+  BulletCastSimpleManager checker;
+  test_suite::runTestCastNestedCompoundConvexMeshOffsetPose(checker);
+}
+
+TEST(TesseractCollisionUnit, BulletContinuousBVHCastNestedCompoundConvexMeshOffsetPoseUnit)  // NOLINT
+{
+  BulletCastBVHManager checker;
+  test_suite::runTestCastNestedCompoundConvexMeshOffsetPose(checker);
+}
+
+TEST(TesseractCollisionUnit, BulletContinuousSimpleCastNestedCompoundMeshUnit)  // NOLINT
+{
+  BulletCastSimpleManager checker;
+  test_suite::runTestCastNestedCompoundMesh(checker);
+}
+
+TEST(TesseractCollisionUnit, BulletContinuousBVHCastNestedCompoundMeshUnit)  // NOLINT
+{
+  BulletCastBVHManager checker;
+  test_suite::runTestCastNestedCompoundMesh(checker);
+}
+
+TEST(TesseractCollisionUnit, BulletContinuousSimpleCastNestedCompoundMeshOffsetPoseUnit)  // NOLINT
+{
+  BulletCastSimpleManager checker;
+  test_suite::runTestCastNestedCompoundMeshOffsetPose(checker);
+}
+
+TEST(TesseractCollisionUnit, BulletContinuousBVHCastNestedCompoundMeshOffsetPoseUnit)  // NOLINT
+{
+  BulletCastBVHManager checker;
+  test_suite::runTestCastNestedCompoundMeshOffsetPose(checker);
+}
+
 int main(int argc, char** argv)
 {
   testing::InitGoogleTest(&argc, argv);

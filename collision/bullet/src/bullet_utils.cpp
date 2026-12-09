@@ -1439,110 +1439,115 @@ bool CastCollisionCollector::needsCollision(btBroadphaseProxy* proxy0) const
              *cow_, *(static_cast<CollisionObjectWrapper*>(proxy0->m_clientObject)), collisions_.validator, verbose_);
 }
 
+namespace
+{
+/**
+ * @brief Create the cast version of a collision shape, recursing into compound shapes
+ * @param shape The collision shape
+ * @param collision_shape Takes ownership of every shape created below the returned top level shape
+ * @return The cast version of the shape
+ */
+std::shared_ptr<btCollisionShape> makeCastCollisionShape(btCollisionShape* shape, BulletCollisionShape& collision_shape)
+{
+  if (btBroadphaseProxy::isConvex(shape->getShapeType()))
+  {
+    assert(dynamic_cast<btConvexShape*>(shape) != nullptr);
+    auto* convex = static_cast<btConvexShape*>(shape);           // NOLINT
+    assert(convex->getShapeType() != CUSTOM_CONVEX_SHAPE_TYPE);  // This checks if already a cast collision object
+
+    btTransform tf;
+    tf.setIdentity();
+    auto cast_shape = std::make_shared<CastHullShape>(convex, tf);
+    cast_shape->setMargin(BULLET_MARGIN);
+    return cast_shape;
+  }
+
+  if (btBroadphaseProxy::isCompound(shape->getShapeType()))
+  {
+    assert(dynamic_cast<btCompoundShape*>(shape) != nullptr);
+    auto* compound = static_cast<btCompoundShape*>(shape);  // NOLINT
+    auto cast_compound =
+        std::make_shared<btCompoundShape>(BULLET_COMPOUND_USE_DYNAMIC_AABB, compound->getNumChildShapes());
+
+    // The children keep their order, so contact results report the same child indices as the discrete managers
+    for (int i = 0; i < compound->getNumChildShapes(); ++i)
+    {
+      std::shared_ptr<btCollisionShape> cast_child =
+          makeCastCollisionShape(compound->getChildShape(i), collision_shape);
+      collision_shape.children.push_back(cast_child);
+      cast_compound->addChildShape(compound->getChildTransform(i), cast_child.get());
+    }
+
+    cast_compound->setMargin(BULLET_MARGIN);  // margin: compound. seems to
+                                              // have no effect when positive
+                                              // but has an effect when
+                                              // negative
+    return cast_compound;
+  }
+
+  // LCOV_EXCL_START
+  throw std::runtime_error("I can only collision check convex shapes and compound shapes made of convex shapes");
+  // LCOV_EXCL_STOP
+}
+
+/**
+ * @brief Set the motion of a cast collision shape from link pose tf1 to tf2, recursing into compound shapes
+ * @param shape The cast collision shape
+ * @param tf1 The link pose at the start of the motion
+ * @param tf2 The link pose at the end of the motion
+ * @param shape_tf The transform of the shape in the link frame
+ */
+void updateCastShapeTransforms(btCollisionShape* shape,
+                               const btTransform& tf1,
+                               const btTransform& tf2,
+                               const btTransform& shape_tf)
+{
+  if (btBroadphaseProxy::isConvex(shape->getShapeType()))
+  {
+    assert(dynamic_cast<CastHullShape*>(shape) != nullptr);
+    static_cast<CastHullShape*>(shape)->updateCastTransform((tf1 * shape_tf).inverseTimes(tf2 * shape_tf));
+  }
+  else if (btBroadphaseProxy::isCompound(shape->getShapeType()))
+  {
+    assert(dynamic_cast<btCompoundShape*>(shape) != nullptr);
+    auto* compound = static_cast<btCompoundShape*>(shape);
+    for (int i = 0; i < compound->getNumChildShapes(); ++i)
+    {
+      const btTransform child_tf = compound->getChildTransform(i);
+      updateCastShapeTransforms(compound->getChildShape(i), tf1, tf2, shape_tf * child_tf);
+
+      // The child's AABB changed with its motion, and for a compound child only after its own update above. This
+      // refreshes the child's node in the dynamic AABB tree, which the compound collision algorithms use to cull
+      // children. recalculateLocalAabb() below does not touch that tree.
+      compound->updateChildTransform(i, child_tf, false);
+    }
+    compound->recalculateLocalAabb();
+  }
+  else
+  {
+    throw std::runtime_error("I can only continuous collision check convex shapes and compound shapes made of convex "
+                             "shapes");
+  }
+}
+}  // namespace
+
 COW::Ptr makeCastCollisionObject(const COW::Ptr& cow)
 {
   COW::Ptr new_cow = cow->clone();
 
-  btTransform tf;
-  tf.setIdentity();
+  auto collision_shape = std::make_shared<BulletCollisionShape>();
+  collision_shape->top_level = makeCastCollisionShape(new_cow->getCollisionShape(), *collision_shape);
 
-  if (btBroadphaseProxy::isConvex(new_cow->getCollisionShape()->getShapeType()))
-  {
-    assert(dynamic_cast<btConvexShape*>(new_cow->getCollisionShape()) != nullptr);
-    auto* convex = static_cast<btConvexShape*>(new_cow->getCollisionShape());  // NOLINT
-    assert(convex->getShapeType() != CUSTOM_CONVEX_SHAPE_TYPE);  // This checks if the collision object is already a
-                                                                 // cast collision object
-
-    auto shape = std::make_shared<CastHullShape>(convex, tf);
-    assert(shape != nullptr);
-
-    new_cow->manage(std::make_shared<BulletCollisionShape>(shape));
-    new_cow->setCollisionShape(shape.get());
-  }
-  else if (btBroadphaseProxy::isCompound(new_cow->getCollisionShape()->getShapeType()))
-  {
-    assert(dynamic_cast<btCompoundShape*>(new_cow->getCollisionShape()) != nullptr);
-    auto* compound = static_cast<btCompoundShape*>(new_cow->getCollisionShape());  // NOLINT
-    auto new_compound =
-        std::make_shared<btCompoundShape>(BULLET_COMPOUND_USE_DYNAMIC_AABB, compound->getNumChildShapes());
-
-    auto collision_shape = std::make_shared<BulletCollisionShape>();
-    collision_shape->top_level = new_compound;
-    collision_shape->children.reserve(static_cast<std::size_t>(compound->getNumChildShapes()));
-    for (int i = 0; i < compound->getNumChildShapes(); ++i)
-    {
-      if (btBroadphaseProxy::isConvex(compound->getChildShape(i)->getShapeType()))
-      {
-        auto* convex = static_cast<btConvexShape*>(compound->getChildShape(i));  // NOLINT
-        assert(convex->getShapeType() != CUSTOM_CONVEX_SHAPE_TYPE);  // This checks if already a cast collision object
-
-        btTransform geomTrans = compound->getChildTransform(i);
-
-        auto subshape = std::make_shared<CastHullShape>(convex, tf);
-        assert(subshape != nullptr);
-
-        collision_shape->children.push_back(subshape);
-        subshape->setMargin(BULLET_MARGIN);
-        new_compound->addChildShape(geomTrans, subshape.get());
-      }
-      else if (btBroadphaseProxy::isCompound(compound->getChildShape(i)->getShapeType()))
-      {
-        auto* second_compound = static_cast<btCompoundShape*>(compound->getChildShape(i));  // NOLINT
-        auto new_second_compound =
-            std::make_shared<btCompoundShape>(BULLET_COMPOUND_USE_DYNAMIC_AABB, second_compound->getNumChildShapes());
-
-        for (int j = 0; j < second_compound->getNumChildShapes(); ++j)
-        {
-          assert(!btBroadphaseProxy::isCompound(second_compound->getChildShape(j)->getShapeType()));
-          assert(dynamic_cast<btConvexShape*>(second_compound->getChildShape(j)) != nullptr);
-
-          auto* convex = static_cast<btConvexShape*>(second_compound->getChildShape(j));  // NOLINT
-          assert(convex->getShapeType() != CUSTOM_CONVEX_SHAPE_TYPE);  // This checks if already a cast collision object
-
-          btTransform geomTrans = second_compound->getChildTransform(j);
-
-          auto subshape = std::make_shared<CastHullShape>(convex, tf);
-          assert(subshape != nullptr);
-
-          collision_shape->children.push_back(subshape);
-          subshape->setMargin(BULLET_MARGIN);
-          new_second_compound->addChildShape(geomTrans, subshape.get());
-        }
-
-        btTransform geomTrans = compound->getChildTransform(i);
-
-        collision_shape->children.push_back(new_second_compound);
-        new_second_compound->setMargin(BULLET_MARGIN);  // margin: compound. seems to
-                                                        // have no effect when positive
-                                                        // but has an effect when
-                                                        // negative
-
-        new_compound->addChildShape(geomTrans, new_second_compound.get());
-      }
-      else
-      {
-        // LCOV_EXCL_START
-        throw std::runtime_error("I can only collision check convex shapes and compound shapes made of convex shapes");
-        // LCOV_EXCL_STOP
-      }
-    }
-
-    new_compound->setMargin(BULLET_MARGIN);  // margin: compound. seems to
-                                             // have no effect when positive
-                                             // but has an effect when
-                                             // negative
-    new_cow->manage(collision_shape);
-    new_cow->setCollisionShape(collision_shape->top_level.get());
-    new_cow->setWorldTransform(cow->getWorldTransform());
-  }
-  else
-  {
-    // LCOV_EXCL_START
-    throw std::runtime_error("I can only collision check convex shapes and compound shapes made of convex shapes");
-    // LCOV_EXCL_STOP
-  }
+  new_cow->manage(collision_shape);
+  new_cow->setCollisionShape(collision_shape->top_level.get());
+  new_cow->setWorldTransform(cow->getWorldTransform());
 
   return new_cow;
+}
+
+void updateCastShapeTransforms(btCollisionShape* shape, const btTransform& tf1, const btTransform& tf2)
+{
+  updateCastShapeTransforms(shape, tf1, tf2, btTransform::getIdentity());
 }
 
 void updateBroadphaseAABB(const COW::Ptr& cow,

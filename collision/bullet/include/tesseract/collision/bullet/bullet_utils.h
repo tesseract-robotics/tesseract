@@ -448,7 +448,25 @@ struct CastCollisionCollector : public btCollisionWorld::ContactResultCallback
   bool needsCollision(btBroadphaseProxy* proxy0) const override;
 };
 
+/**
+ * @brief Create the cast version of a collision object
+ * @details Every convex shape is wrapped in a CastHullShape. Compound shapes are rebuilt with the same children, in the
+ * same order and with the same child transforms, at any depth of nesting.
+ * @param cow The collision object
+ * @return The cast collision object
+ */
 COW::Ptr makeCastCollisionObject(const COW::Ptr& cow);
+
+/**
+ * @brief Set the motion of a cast collision shape, built by makeCastCollisionObject, from link pose tf1 to tf2
+ * @details Each CastHullShape is swept by its full transform in the link frame, the product of the child transforms
+ * of every compound above it. The AABB of every compound, at every depth, is refreshed for the swept children: both
+ * its local AABB and the node of each child in its dynamic AABB tree, which is used to cull children.
+ * @param shape The cast collision shape of the link
+ * @param tf1 The link pose at the start of the motion
+ * @param tf2 The link pose at the end of the motion
+ */
+void updateCastShapeTransforms(btCollisionShape* shape, const btTransform& tf1, const btTransform& tf2);
 
 /**
  * @brief Update the Broadphase AABB for the input collision object
