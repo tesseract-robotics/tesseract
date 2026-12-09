@@ -405,6 +405,67 @@ TEST(TesseractKinematicsUnit, RedundantSolutionsUnit)  // NOLINT
   runRedundantSolutionsTest<double>();
 }
 
+template <typename FloatType>
+void runHarmonizeTowardMedianInfiniteLimitsTest()
+{
+  using LimitsMatrix = Eigen::Matrix<FloatType, Eigen::Dynamic, 2>;
+  const auto inf = std::numeric_limits<FloatType>::infinity();
+  const auto pi = static_cast<FloatType>(M_PI);
+
+  // Round-off [rad] of the fmod and the shift by whole turns: 64 ulp of FloatType at the largest magnitude used,
+  // about 11 pi
+  const double round_off = 64.0 * std::numeric_limits<FloatType>::epsilon() * 11.0 * M_PI;
+
+  {  // Test that a joint with infinite lower and upper limits is left untouched
+    LimitsMatrix limits(1, 2);
+    limits << -inf, inf;
+
+    tesseract::kinematics::VectorX<FloatType> q(1);
+    q << static_cast<FloatType>((4 * M_PI) + M_PI_4);
+    const tesseract::kinematics::VectorX<FloatType> q_in = q;
+
+    tesseract::kinematics::harmonizeTowardMedian<FloatType>(q, { 0 }, limits);
+    EXPECT_EQ(q(0), q_in(0));
+  }
+
+  {  // Test that joints with a single infinite limit are left untouched
+    LimitsMatrix limits(2, 2);
+    limits << -inf, pi, -pi, inf;
+
+    tesseract::kinematics::VectorX<FloatType> q(2);
+    q << static_cast<FloatType>(-(4 * M_PI) - M_PI_4), static_cast<FloatType>((4 * M_PI) + M_PI_4);
+    const tesseract::kinematics::VectorX<FloatType> q_in = q;
+
+    tesseract::kinematics::harmonizeTowardMedian<FloatType>(q, { 0, 1 }, limits);
+    EXPECT_EQ(q(0), q_in(0));
+    EXPECT_EQ(q(1), q_in(1));
+  }
+
+  {  // Test that finite joints are still harmonized when mixed with infinite-limit joints
+    LimitsMatrix limits(4, 2);
+    limits << -pi, pi, -inf, inf, static_cast<FloatType>((10 * M_PI) + M_PI_4 - M_PI),
+        static_cast<FloatType>((10 * M_PI) + M_PI_4 + M_PI), -inf, pi;
+    const double median_2 = (static_cast<double>(limits(2, 0)) + static_cast<double>(limits(2, 1))) / 2.0;
+
+    tesseract::kinematics::VectorX<FloatType> q(4);
+    q << static_cast<FloatType>((4 * M_PI) + M_PI_4), static_cast<FloatType>((4 * M_PI) + M_PI_4),
+        static_cast<FloatType>((4 * M_PI) + M_PI_4), static_cast<FloatType>((4 * M_PI) + M_PI_4);
+    const tesseract::kinematics::VectorX<FloatType> q_in = q;
+
+    tesseract::kinematics::harmonizeTowardMedian<FloatType>(q, { 0, 1, 2, 3 }, limits);
+    EXPECT_NEAR(static_cast<double>(q(0)), M_PI_4, round_off);
+    EXPECT_EQ(q(1), q_in(1));
+    EXPECT_NEAR(static_cast<double>(q(2)), median_2, round_off);
+    EXPECT_EQ(q(3), q_in(3));
+  }
+}
+
+TEST(TesseractKinematicsUnit, UtilsHarmonizeTowardMedianInfiniteLimitsUnit)  // NOLINT
+{
+  runHarmonizeTowardMedianInfiniteLimitsTest<float>();
+  runHarmonizeTowardMedianInfiniteLimitsTest<double>();
+}
+
 TEST(TesseractKinematicsUnit, UtilsNearSingularityUnit)  // NOLINT
 {
   using tesseract::common::LinkId;
@@ -1139,6 +1200,47 @@ TEST(TesseractKinematicsUnit, KinematicGroupReorderedCalcInvKinUnit)  // NOLINT
   constexpr double round_off = 1e-12;
   ASSERT_EQ(solutions.size(), 1);
   EXPECT_TRUE(solutions.front().isApprox(seed, round_off)) << solutions.front().transpose();
+}
+
+TEST(TesseractKinematicsUnit, KinematicGroupCalcInvKinInfiniteLimitsUnit)  // NOLINT
+{
+  using tesseract::common::JointId;
+  using tesseract::common::LinkId;
+
+  tesseract::common::GeneralResourceLocator locator;
+  auto scene_graph = tesseract::kinematics::test_suite::getSceneGraphIIWA(locator);
+
+  // Give joint_a7 unbounded position limits, as a caller freeing a joint (e.g. a mobile base heading) would set them
+  const JointId unbounded_joint_id("joint_a7");
+  const double inf = std::numeric_limits<double>::infinity();
+  ASSERT_TRUE(scene_graph->changeJointPositionLimits(unbounded_joint_id, -inf, inf));
+
+  tesseract::scene_graph::KDLStateSolver ss(*scene_graph);
+  const auto scene_state = ss.getState();
+
+  const LinkId base_link_id("base_link");
+  const LinkId tip_link_id("tool0");
+  const std::vector<JointId> joint_ids{ "joint_a1", "joint_a2", "joint_a3", "joint_a4",
+                                        "joint_a5", "joint_a6", "joint_a7" };
+  auto inv = std::make_unique<EchoSeedInvKin>(joint_ids, base_link_id, std::vector<LinkId>{ tip_link_id });
+  const tesseract::kinematics::KinematicGroup kg("kg_unbounded", joint_ids, std::move(inv), *scene_graph, scene_state);
+
+  // joint_a1 is one turn above an in-limit value (limits +/-2.9668), so it must be harmonized back; joint_a7 is past
+  // one turn but unbounded, so it must be returned as is.
+  const double finite_joint_value = 0.1;
+  const double unbounded_joint_value = (4 * M_PI) + M_PI_4;
+  Eigen::VectorXd seed(7);
+  seed << finite_joint_value + (2 * M_PI), 0.2, 0.3, 0.4, 0.5, 0.6, unbounded_joint_value;
+
+  const tesseract::kinematics::KinGroupIKInput input(Eigen::Isometry3d::Identity(), base_link_id, tip_link_id);
+  const tesseract::kinematics::IKSolutions solutions = kg.calcInvKin(input, seed);
+
+  // Removing a 2*pi turn costs a few ulp; 1e-12 bounds that with margin (absolute for joint_a1, relative for isApprox).
+  constexpr double round_off = 1e-12;
+  ASSERT_EQ(solutions.size(), 1);
+  EXPECT_NEAR(solutions.front()(0), finite_joint_value, round_off);
+  EXPECT_TRUE(solutions.front().segment(1, 5).isApprox(seed.segment(1, 5), round_off)) << solutions.front().transpose();
+  EXPECT_EQ(solutions.front()(6), unbounded_joint_value);
 }
 
 TEST(TesseractKinematicsUnit, JointGroupCopyAssignmentUnit)  // NOLINT
