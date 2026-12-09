@@ -815,18 +815,25 @@ bool GetSupportSegmentDirection(const btConvexShape* shape, const btVector3& loc
 
 btTransform getLinkTransformFromCOW(const btCollisionObjectWrapper* cow)
 {
-  if (cow->m_parent != nullptr)
-  {
-    if (cow->m_parent->m_parent != nullptr)
-    {
-      assert(cow->m_parent->m_parent->m_parent == nullptr);
-      return cow->m_parent->m_parent->getWorldTransform();
-    }
-
-    return cow->m_parent->getWorldTransform();
-  }
+  while (cow->m_parent != nullptr)
+    cow = cow->m_parent;
 
   return cow->getWorldTransform();
+}
+
+int getLinkShapeIndexFromCOW(const btCollisionObjectWrapper* cow)
+{
+  assert(dynamic_cast<const CollisionObjectWrapper*>(cow->getCollisionObject()) != nullptr);  // NOLINT
+  const auto* cd = static_cast<const CollisionObjectWrapper*>(cow->getCollisionObject());     // NOLINT
+  if (cd->getCollisionGeometries().size() == 1)
+    return 0;
+
+  // A link with several shapes has a compound top level shape, which Bullet never reports a contact on directly
+  assert(cow->m_parent != nullptr);
+  while (cow->m_parent->m_parent != nullptr)
+    cow = cow->m_parent;
+
+  return cow->m_index;
 }
 
 bool needsCollisionCheck(const COW& cow1,
@@ -852,9 +859,7 @@ bool needsCollisionCheck(const COW& cow1,
 
 btScalar addDiscreteSingleResult(btManifoldPoint& cp,
                                  const btCollisionObjectWrapper* colObj0Wrap,
-                                 int index0,
                                  const btCollisionObjectWrapper* colObj1Wrap,
-                                 int index1,
                                  ContactTestData& collisions)
 {
   assert(dynamic_cast<const CollisionObjectWrapper*>(colObj0Wrap->getCollisionObject()) != nullptr);  // NOLINT
@@ -885,15 +890,8 @@ btScalar addDiscreteSingleResult(btManifoldPoint& cp,
   contact.link_ids[0] = cd0->getLinkId();
   contact.link_ids[1] = cd1->getLinkId();
 
-  if (cd0->getCollisionGeometries().size() == 1)
-    contact.shape_id[0] = 0;
-  else
-    contact.shape_id[0] = (index0 < 0) ? 0 : index0;
-
-  if (cd1->getCollisionGeometries().size() == 1)
-    contact.shape_id[1] = 0;
-  else
-    contact.shape_id[1] = (index1 < 0) ? 0 : index1;
+  contact.shape_id[0] = getLinkShapeIndexFromCOW(colObj0Wrap);
+  contact.shape_id[1] = getLinkShapeIndexFromCOW(colObj1Wrap);
 
   contact.subshape_id[0] = colObj0Wrap->m_index;
   contact.subshape_id[1] = colObj1Wrap->m_index;
@@ -1032,9 +1030,7 @@ void calculateContinuousData(ContactResult* col,
 
 btScalar addCastSingleResult(btManifoldPoint& cp,
                              const btCollisionObjectWrapper* colObj0Wrap,
-                             int index0,
                              const btCollisionObjectWrapper* colObj1Wrap,
-                             int index1,
                              ContactTestData& collisions)
 {
   assert(dynamic_cast<const CollisionObjectWrapper*>(colObj0Wrap->getCollisionObject()) != nullptr);  // NOLINT
@@ -1065,15 +1061,8 @@ btScalar addCastSingleResult(btManifoldPoint& cp,
   contact.link_ids[0] = cd0->getLinkId();
   contact.link_ids[1] = cd1->getLinkId();
 
-  if (cd0->getCollisionGeometries().size() == 1)
-    contact.shape_id[0] = 0;
-  else
-    contact.shape_id[0] = (index0 < 0) ? 0 : index0;
-
-  if (cd1->getCollisionGeometries().size() == 1)
-    contact.shape_id[1] = 0;
-  else
-    contact.shape_id[1] = (index1 < 0) ? 0 : index1;
+  contact.shape_id[0] = getLinkShapeIndexFromCOW(colObj0Wrap);
+  contact.shape_id[1] = getLinkShapeIndexFromCOW(colObj1Wrap);
 
   contact.subshape_id[0] = colObj0Wrap->m_index;
   contact.subshape_id[1] = colObj1Wrap->m_index;
@@ -1203,13 +1192,13 @@ DiscreteBroadphaseContactResultCallback::DiscreteBroadphaseContactResultCallback
 btScalar DiscreteBroadphaseContactResultCallback::addSingleResult(btManifoldPoint& cp,
                                                                   const btCollisionObjectWrapper* colObj0Wrap,
                                                                   int /*partId0*/,
-                                                                  int index0,
+                                                                  int /*index0*/,
                                                                   const btCollisionObjectWrapper* colObj1Wrap,
                                                                   int /*partId1*/,
-                                                                  int index1)
+                                                                  int /*index1*/)
 {
   assert(!(cp.m_distance1 > static_cast<btScalar>(collisions_.collision_margin_data.getMaxCollisionMargin())));
-  return addDiscreteSingleResult(cp, colObj0Wrap, index0, colObj1Wrap, index1, collisions_);
+  return addDiscreteSingleResult(cp, colObj0Wrap, colObj1Wrap, collisions_);
 }
 
 CastBroadphaseContactResultCallback::CastBroadphaseContactResultCallback(ContactTestData& collisions, bool verbose)
@@ -1220,10 +1209,10 @@ CastBroadphaseContactResultCallback::CastBroadphaseContactResultCallback(Contact
 btScalar CastBroadphaseContactResultCallback::addSingleResult(btManifoldPoint& cp,
                                                               const btCollisionObjectWrapper* colObj0Wrap,
                                                               int /*partId0*/,
-                                                              int index0,
+                                                              int /*index0*/,
                                                               const btCollisionObjectWrapper* colObj1Wrap,
                                                               int /*partId1*/,
-                                                              int index1)
+                                                              int /*index1*/)
 {
 #ifndef NDEBUG
   assert(dynamic_cast<const CollisionObjectWrapper*>(colObj0Wrap->getCollisionObject()) != nullptr);  // NOLINT
@@ -1234,7 +1223,7 @@ btScalar CastBroadphaseContactResultCallback::addSingleResult(btManifoldPoint& c
                                 cd0->getLinkId(), cd1->getLinkId()))));
 #endif
 
-  return addCastSingleResult(cp, colObj0Wrap, index0, colObj1Wrap, index1, collisions_);
+  return addCastSingleResult(cp, colObj0Wrap, colObj1Wrap, collisions_);
 }
 
 TesseractBroadphaseBridgedManifoldResult::TesseractBroadphaseBridgedManifoldResult(
@@ -1384,10 +1373,10 @@ DiscreteCollisionCollector::DiscreteCollisionCollector(ContactTestData& collisio
 btScalar DiscreteCollisionCollector::addSingleResult(btManifoldPoint& cp,
                                                      const btCollisionObjectWrapper* colObj0Wrap,
                                                      int /*partId0*/,
-                                                     int index0,
+                                                     int /*index0*/,
                                                      const btCollisionObjectWrapper* colObj1Wrap,
                                                      int /*partId1*/,
-                                                     int index1)
+                                                     int /*index1*/)
 {
 #ifndef NDEBUG
   const auto* cd0 = static_cast<const CollisionObjectWrapper*>(colObj0Wrap->getCollisionObject());  // NOLINT
@@ -1396,7 +1385,7 @@ btScalar DiscreteCollisionCollector::addSingleResult(btManifoldPoint& cp,
   assert(!(cp.m_distance1 > static_cast<btScalar>(threshold)));
 #endif
 
-  return addDiscreteSingleResult(cp, colObj0Wrap, index0, colObj1Wrap, index1, collisions_);
+  return addDiscreteSingleResult(cp, colObj0Wrap, colObj1Wrap, collisions_);
 }
 
 bool DiscreteCollisionCollector::needsCollision(btBroadphaseProxy* proxy0) const
@@ -1417,10 +1406,10 @@ CastCollisionCollector::CastCollisionCollector(ContactTestData& collisions, COW:
 btScalar CastCollisionCollector::addSingleResult(btManifoldPoint& cp,
                                                  const btCollisionObjectWrapper* colObj0Wrap,
                                                  int /*partId0*/,
-                                                 int index0,
+                                                 int /*index0*/,
                                                  const btCollisionObjectWrapper* colObj1Wrap,
                                                  int /*partId1*/,
-                                                 int index1)
+                                                 int /*index1*/)
 {
 #ifndef NDEBUG
   const auto* cd0 = static_cast<const CollisionObjectWrapper*>(colObj0Wrap->getCollisionObject());  // NOLINT
@@ -1429,7 +1418,7 @@ btScalar CastCollisionCollector::addSingleResult(btManifoldPoint& cp,
   assert(!(cp.m_distance1 > static_cast<btScalar>(threshold)));
 #endif
 
-  return addCastSingleResult(cp, colObj0Wrap, index0, colObj1Wrap, index1, collisions_);
+  return addCastSingleResult(cp, colObj0Wrap, colObj1Wrap, collisions_);
 }
 
 bool CastCollisionCollector::needsCollision(btBroadphaseProxy* proxy0) const

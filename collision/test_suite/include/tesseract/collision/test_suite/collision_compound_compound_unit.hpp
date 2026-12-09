@@ -291,16 +291,45 @@ inline ContactResultVector sweepPastObstacle(ContinuousContactManager& checker,
 }
 
 /**
+ * @brief Tolerance for link frame quantities in a contact result: absolute in m for points, relative (Eigen isApprox,
+ * Frobenius norm) for poses
+ * @details Poses round trip through double precision Bullet transforms, so errors are a few ulp (~1e-15); 1e-9 leaves
+ * margin while any wrong frame is off by at least the 0.05 m shape offsets used in these tests.
+ */
+constexpr double LINK_FRAME_TOLERANCE = 1e-9;
+
+/** @brief Expect two poses to be equal within LINK_FRAME_TOLERANCE */
+inline void expectPoseNear(const Eigen::Isometry3d& actual, const Eigen::Isometry3d& expected)
+{
+  EXPECT_TRUE(actual.isApprox(expected, LINK_FRAME_TOLERANCE)) << "actual:\n"
+                                                               << actual.matrix() << "\nexpected:\n"
+                                                               << expected.matrix();
+}
+
+/** @brief Expect two points to be equal within LINK_FRAME_TOLERANCE */
+inline void expectPointNear(const Eigen::Vector3d& actual, const Eigen::Vector3d& expected)
+{
+  EXPECT_LT((actual - expected).norm(), LINK_FRAME_TOLERANCE)
+      << "actual: " << actual.transpose() << "\nexpected: " << expected.transpose();
+}
+
+/**
  * @brief Sweep the moving link 2 m along x, from clear of a 0.1 m wall at the origin through it, and expect a contact
- * @details The link starts and ends 0.9 m from the wall, so only a correct sweep finds the contact.
+ * @details The link starts and ends 0.9 m from the wall, so only a correct sweep finds the contact. The link frame data
+ * must be the moving link's pose at the start and end of the sweep, whatever the nesting depth of the contacting
+ * shape, and the shape id must be the index of the contacting shape on the link.
+ * @param expected_shape_id Index in shapes of the shape that reaches the wall
  */
 inline void runTestSweepThroughWall(ContinuousContactManager& checker,
                                     const CollisionShapesConst& shapes,
-                                    const tesseract::common::VectorIsometry3d& shape_poses)
+                                    const tesseract::common::VectorIsometry3d& shape_poses,
+                                    int expected_shape_id)
 {
   auto wall = std::make_shared<tesseract::geometry::Box>(0.1, 2, 2);
-  ContactResultVector result_vector = sweepPastObstacle(
-      checker, shapes, shape_poses, wall, Eigen::Isometry3d::Identity(), makePose(-1, 0, 0), makePose(1, 0, 0));
+  const Eigen::Isometry3d pose1 = makePose(-1, 0, 0);
+  const Eigen::Isometry3d pose2 = makePose(1, 0, 0);
+  ContactResultVector result_vector =
+      sweepPastObstacle(checker, shapes, shape_poses, wall, Eigen::Isometry3d::Identity(), pose1, pose2);
 
   EXPECT_FALSE(result_vector.empty());
   for (const auto& cr : result_vector)
@@ -308,14 +337,74 @@ inline void runTestSweepThroughWall(ContinuousContactManager& checker,
     EXPECT_LT(cr.distance, 0.0);
     EXPECT_EQ(cr.link_ids[0], tesseract::common::LinkId("obstacle_link"));
     EXPECT_EQ(cr.link_ids[1], tesseract::common::LinkId("moving_link"));
+    EXPECT_EQ(cr.shape_id[0], 0);
+    EXPECT_EQ(cr.shape_id[1], expected_shape_id);
+    expectPoseNear(cr.transform[0], Eigen::Isometry3d::Identity());
+    expectPoseNear(cr.transform[1], pose1);
+    expectPoseNear(cr.cc_transform[1], pose2);
+    expectPointNear(cr.nearest_points_local[0], cr.nearest_points[0]);
   }
 }
+
 }  // namespace detail
+
+/**
+ * @brief Discrete contact between a static box and a link whose second shape is nested three compounds deep
+ * @details The moving link carries a sphere clear of everything and a CompoundMesh of Mesh parts with a rotated and
+ * offset pose, so the contacting triangles sit under the link compound, the CompoundMesh compound and a Mesh compound.
+ * Both links have non-identity poses, so a contact reported in a nested shape's frame instead of the link's is caught.
+ */
+inline void runTestNestedCompoundMeshOffsetPose(DiscreteContactManager& checker)
+{
+  const tesseract::common::LinkId moving_id("moving_link");
+  const tesseract::common::LinkId obstacle_id("obstacle_link");
+  const Eigen::Isometry3d moving_pose = detail::makePose(0.5, 0.25, 0, 0.3);
+  const Eigen::Isometry3d shape_pose = detail::makePose(0, 0, 0.05, M_PI_2);
+  const Eigen::Isometry3d obstacle_pose = moving_pose * shape_pose;
+
+  checker.addCollisionObject("moving_link",
+                             0,
+                             CollisionShapesConst{ std::make_shared<tesseract::geometry::Sphere>(0.05),
+                                                   detail::makeTwoCubeCompoundMesh<tesseract::geometry::Mesh>() },
+                             tesseract::common::VectorIsometry3d{ detail::makePose(0, 0, 1.5), shape_pose });
+  checker.addCollisionObject("obstacle_link",
+                             0,
+                             CollisionShapesConst{ std::make_shared<tesseract::geometry::Box>(0.1, 0.1, 0.1) },
+                             tesseract::common::VectorIsometry3d{ Eigen::Isometry3d::Identity() });
+  checker.setActiveCollisionObjects({ "moving_link", "obstacle_link" });
+  checker.setCollisionMarginData(CollisionMarginData(0.0));
+
+  tesseract::common::LinkIdTransformMap location;
+  location[moving_id] = moving_pose;
+  location[obstacle_id] = obstacle_pose;
+  checker.setCollisionObjectsTransform(location);
+
+  ContactResultMap result;
+  checker.contactTest(result, ContactRequest(ContactTestType::ALL));
+
+  ContactResultVector result_vector;
+  result.flattenCopyResults(result_vector);
+
+  EXPECT_FALSE(result_vector.empty());
+  for (const auto& cr : result_vector)
+  {
+    const std::size_t m = (cr.link_ids[0] == moving_id) ? 0 : 1;
+    const std::size_t o = 1 - m;
+    EXPECT_EQ(cr.link_ids[m], moving_id);
+    EXPECT_EQ(cr.link_ids[o], obstacle_id);
+    EXPECT_EQ(cr.shape_id[m], 1);
+    EXPECT_EQ(cr.shape_id[o], 0);
+    detail::expectPoseNear(cr.transform[m], moving_pose);
+    detail::expectPoseNear(cr.transform[o], obstacle_pose);
+    detail::expectPointNear(cr.nearest_points_local[m], moving_pose.inverse() * cr.nearest_points[m]);
+    detail::expectPointNear(cr.nearest_points_local[o], obstacle_pose.inverse() * cr.nearest_points[o]);
+  }
+}
 
 /** @brief Nested cast compound: a Mesh with a non-identity pose */
 inline void runTestCastNestedMeshOffsetPose(ContinuousContactManager& checker)
 {
-  detail::runTestSweepThroughWall(checker, { detail::makeCubeMesh() }, { detail::makePose(0, 0, 0.05) });
+  detail::runTestSweepThroughWall(checker, { detail::makeCubeMesh() }, { detail::makePose(0, 0, 0.05) }, 0);
 }
 
 /**
@@ -357,13 +446,14 @@ inline void runTestCastNestedMeshSecondShape(ContinuousContactManager& checker)
 {
   detail::runTestSweepThroughWall(checker,
                                   { detail::makeCubeMesh(), std::make_shared<tesseract::geometry::Sphere>(0.05) },
-                                  { Eigen::Isometry3d::Identity(), detail::makePose(0, 0, 1.5) });
+                                  { Eigen::Isometry3d::Identity(), detail::makePose(0, 0, 1.5) },
+                                  0);
 }
 
 /** @brief Nested cast compound: an Octree with a non-identity pose */
 inline void runTestCastNestedOctreeOffsetPose(ContinuousContactManager& checker)
 {
-  detail::runTestSweepThroughWall(checker, { detail::makeCubeOctree() }, { detail::makePose(0, 0, 0.05) });
+  detail::runTestSweepThroughWall(checker, { detail::makeCubeOctree() }, { detail::makePose(0, 0, 0.05) }, 0);
 }
 
 /** @brief Nested cast compound: an Octree with an identity pose and a second shape on the link */
@@ -371,7 +461,8 @@ inline void runTestCastNestedOctreeSecondShape(ContinuousContactManager& checker
 {
   detail::runTestSweepThroughWall(checker,
                                   { detail::makeCubeOctree(), std::make_shared<tesseract::geometry::Sphere>(0.05) },
-                                  { Eigen::Isometry3d::Identity(), detail::makePose(0, 0, 1.5) });
+                                  { Eigen::Isometry3d::Identity(), detail::makePose(0, 0, 1.5) },
+                                  0);
 }
 
 /** @brief Nested cast compound: a CompoundMesh of ConvexMesh parts with a non-identity pose */
@@ -379,14 +470,15 @@ inline void runTestCastNestedCompoundConvexMeshOffsetPose(ContinuousContactManag
 {
   detail::runTestSweepThroughWall(checker,
                                   { detail::makeTwoCubeCompoundMesh<tesseract::geometry::ConvexMesh>() },
-                                  { detail::makePose(0, 0, 0.05) });
+                                  { detail::makePose(0, 0, 0.05) },
+                                  0);
 }
 
 /** @brief Nested cast compound: a CompoundMesh of Mesh parts with an identity pose, alone on its link */
 inline void runTestCastNestedCompoundMesh(ContinuousContactManager& checker)
 {
   detail::runTestSweepThroughWall(
-      checker, { detail::makeTwoCubeCompoundMesh<tesseract::geometry::Mesh>() }, { Eigen::Isometry3d::Identity() });
+      checker, { detail::makeTwoCubeCompoundMesh<tesseract::geometry::Mesh>() }, { Eigen::Isometry3d::Identity() }, 0);
 }
 
 /**
@@ -397,7 +489,22 @@ inline void runTestCastNestedCompoundMeshOffsetPose(ContinuousContactManager& ch
 {
   detail::runTestSweepThroughWall(checker,
                                   { detail::makeTwoCubeCompoundMesh<tesseract::geometry::Mesh>() },
-                                  { detail::makePose(0, 0, 0.05, M_PI_2) });
+                                  { detail::makePose(0, 0, 0.05, M_PI_2) },
+                                  0);
+}
+
+/**
+ * @brief Cast compound nested three deep as the second shape on its link: a CompoundMesh of Mesh parts with a rotated
+ * and offset pose, after a sphere clear of the wall
+ * @details The contact must report shape id 1, the CompoundMesh's index on the link, not an index inside it.
+ */
+inline void runTestCastNestedCompoundMeshSecondShapeOffsetPose(ContinuousContactManager& checker)
+{
+  detail::runTestSweepThroughWall(checker,
+                                  { std::make_shared<tesseract::geometry::Sphere>(0.05),
+                                    detail::makeTwoCubeCompoundMesh<tesseract::geometry::Mesh>() },
+                                  { detail::makePose(0, 0, 1.5), detail::makePose(0, 0, 0.05, M_PI_2) },
+                                  1);
 }
 
 inline void runTest(ContinuousContactManager& checker)

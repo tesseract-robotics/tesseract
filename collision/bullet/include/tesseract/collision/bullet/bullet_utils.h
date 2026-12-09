@@ -225,12 +225,24 @@ void GetAverageSupport(const btConvexShape* shape,
 bool GetSupportSegmentDirection(const btConvexShape* shape, const btVector3& localNormal, btVector3& outdir);
 
 /**
- * @brief This transversus the parent tree to find the base object and return its world transform
- * This should be the links transform and it should only need to transverse twice at max.
+ * @brief Walk the wrapper parent chain to the root and return its world transform, which is the link's transform
+ * @details Bullet wraps each child of a compound shape in a wrapper whose parent is the compound's wrapper and whose
+ * world transform is the parent's world transform times the child transform. The root wrapper holds the link's
+ * collision object at the link's world transform. Shapes nest to any depth (e.g. a CompoundMesh of Mesh parts with a
+ * pose on a link nests three compounds deep), so the whole chain is walked.
  * @param cow Bullet collision object wrapper.
  * @return Transform of link in world coordinates
  */
 btTransform getLinkTransformFromCOW(const btCollisionObjectWrapper* cow);
+
+/**
+ * @brief Get the index, among the link's collision geometries, of the shape a contact wrapper belongs to
+ * @details A link with one geometry reports 0. Otherwise the link's top level shape is a compound of its geometries,
+ * so the index is that of the wrapper directly below the root, however deep the contact wrapper is nested.
+ * @param cow Bullet collision object wrapper of the contacting (leaf) shape
+ * @return Index of the shape in the link's collision geometries
+ */
+int getLinkShapeIndexFromCOW(const btCollisionObjectWrapper* cow);
 
 /**
  * @brief This is used to check if a collision check is required between the provided two collision objects

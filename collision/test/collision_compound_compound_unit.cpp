@@ -152,6 +152,32 @@ TEST(TesseractCollisionUnit, BulletContinuousBVHCastNestedCompoundMeshOffsetPose
   test_suite::runTestCastNestedCompoundMeshOffsetPose(checker);
 }
 
+TEST(TesseractCollisionUnit, BulletContinuousSimpleCastNestedCompoundMeshSecondShapeOffsetPoseUnit)  // NOLINT
+{
+  BulletCastSimpleManager checker;
+  test_suite::runTestCastNestedCompoundMeshSecondShapeOffsetPose(checker);
+}
+
+TEST(TesseractCollisionUnit, BulletContinuousBVHCastNestedCompoundMeshSecondShapeOffsetPoseUnit)  // NOLINT
+{
+  BulletCastBVHManager checker;
+  test_suite::runTestCastNestedCompoundMeshSecondShapeOffsetPose(checker);
+}
+
+// Discrete contact with a shape nested three compounds deep, reported in the link frame
+
+TEST(TesseractCollisionUnit, BulletDiscreteSimpleNestedCompoundMeshOffsetPoseUnit)  // NOLINT
+{
+  BulletDiscreteSimpleManager checker;
+  test_suite::runTestNestedCompoundMeshOffsetPose(checker);
+}
+
+TEST(TesseractCollisionUnit, BulletDiscreteBVHNestedCompoundMeshOffsetPoseUnit)  // NOLINT
+{
+  BulletDiscreteBVHManager checker;
+  test_suite::runTestNestedCompoundMeshOffsetPose(checker);
+}
+
 int main(int argc, char** argv)
 {
   testing::InitGoogleTest(&argc, argv);
