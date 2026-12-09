@@ -164,6 +164,100 @@ TEST(TesseractCollisionUnit, BulletContinuousBVHCastNestedCompoundMeshSecondShap
   test_suite::runTestCastNestedCompoundMeshSecondShapeOffsetPose(checker);
 }
 
+// Cast objects on a rotating link, where the full transform of a nested shape sets its lever arm
+
+TEST(TesseractCollisionUnit, BulletContinuousSimpleCastRotatingMeshLeverArmUnit)  // NOLINT
+{
+  BulletCastSimpleManager checker;
+  test_suite::runTestCastRotatingMeshLeverArm(checker);
+}
+
+TEST(TesseractCollisionUnit, BulletContinuousBVHCastRotatingMeshLeverArmUnit)  // NOLINT
+{
+  BulletCastBVHManager checker;
+  test_suite::runTestCastRotatingMeshLeverArm(checker);
+}
+
+TEST(TesseractCollisionUnit, BulletContinuousSimpleCastRotatingOctreeLeverArmUnit)  // NOLINT
+{
+  BulletCastSimpleManager checker;
+  test_suite::runTestCastRotatingOctreeLeverArm(checker);
+}
+
+TEST(TesseractCollisionUnit, BulletContinuousBVHCastRotatingOctreeLeverArmUnit)  // NOLINT
+{
+  BulletCastBVHManager checker;
+  test_suite::runTestCastRotatingOctreeLeverArm(checker);
+}
+
+TEST(TesseractCollisionUnit, BulletContinuousSimpleCastRotatingCompoundMeshLeverArmUnit)  // NOLINT
+{
+  BulletCastSimpleManager checker;
+  test_suite::runTestCastRotatingCompoundMeshLeverArm(checker);
+}
+
+TEST(TesseractCollisionUnit, BulletContinuousBVHCastRotatingCompoundMeshLeverArmUnit)  // NOLINT
+{
+  BulletCastBVHManager checker;
+  test_suite::runTestCastRotatingCompoundMeshLeverArm(checker);
+}
+
+TEST(TesseractCollisionUnit, BulletContinuousSimpleCastRotatingOffsetOctreeRotatedPoseUnit)  // NOLINT
+{
+  BulletCastSimpleManager checker;
+  test_suite::runTestCastRotatingOffsetOctreeRotatedPose(checker);
+}
+
+TEST(TesseractCollisionUnit, BulletContinuousBVHCastRotatingOffsetOctreeRotatedPoseUnit)  // NOLINT
+{
+  BulletCastBVHManager checker;
+  test_suite::runTestCastRotatingOffsetOctreeRotatedPose(checker);
+}
+
+// Discrete and cast report the same subshape ids for the same contact on a nested shape
+
+TEST(TesseractCollisionUnit, BulletSimpleNestedMeshSubshapeIdsUnit)  // NOLINT
+{
+  BulletDiscreteSimpleManager discrete;
+  BulletCastSimpleManager cast;
+  test_suite::runTestNestedMeshSubshapeIds(discrete, cast);
+}
+
+TEST(TesseractCollisionUnit, BulletBVHNestedMeshSubshapeIdsUnit)  // NOLINT
+{
+  BulletDiscreteBVHManager discrete;
+  BulletCastBVHManager cast;
+  test_suite::runTestNestedMeshSubshapeIds(discrete, cast);
+}
+
+TEST(TesseractCollisionUnit, BulletSimpleNestedOctreeSubshapeIdsUnit)  // NOLINT
+{
+  BulletDiscreteSimpleManager discrete;
+  BulletCastSimpleManager cast;
+  test_suite::runTestNestedOctreeSubshapeIds(discrete, cast);
+}
+
+TEST(TesseractCollisionUnit, BulletBVHNestedOctreeSubshapeIdsUnit)  // NOLINT
+{
+  BulletDiscreteBVHManager discrete;
+  BulletCastBVHManager cast;
+  test_suite::runTestNestedOctreeSubshapeIds(discrete, cast);
+}
+
+TEST(TesseractCollisionUnit, BulletSimpleNestedCompoundMeshSubshapeIdsUnit)  // NOLINT
+{
+  BulletDiscreteSimpleManager discrete;
+  BulletCastSimpleManager cast;
+  test_suite::runTestNestedCompoundMeshSubshapeIds(discrete, cast);
+}
+
+TEST(TesseractCollisionUnit, BulletBVHNestedCompoundMeshSubshapeIdsUnit)  // NOLINT
+{
+  BulletDiscreteBVHManager discrete;
+  BulletCastBVHManager cast;
+  test_suite::runTestNestedCompoundMeshSubshapeIds(discrete, cast);
+}
+
 // Discrete contact with a shape nested three compounds deep, reported in the link frame
 
 TEST(TesseractCollisionUnit, BulletDiscreteSimpleNestedCompoundMeshOffsetPoseUnit)  // NOLINT
