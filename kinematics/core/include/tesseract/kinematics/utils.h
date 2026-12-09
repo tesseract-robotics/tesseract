@@ -28,6 +28,7 @@
 TESSERACT_COMMON_IGNORE_WARNINGS_PUSH
 #include <Eigen/Core>
 #include <Eigen/Geometry>
+#include <algorithm>
 #include <string>
 #include <vector>
 TESSERACT_COMMON_IGNORE_WARNINGS_POP
@@ -240,13 +241,12 @@ inline void getRedundantSolutionsHelper(std::vector<VectorX<FloatType>>& redunda
         {
           /** @brief Making this thread_local does not help */
           Eigen::VectorXd new_sol = sol;
-          new_sol[*current_index] = val;
+          // Snap only the value shifted here, which the checks above accept within a tolerance of a limit. The other
+          // joints keep the caller's values, so a solution past a limit stays past it and the caller can reject it.
+          new_sol[*current_index] = std::clamp(val, limits(*current_index, 0), limits(*current_index, 1));
 
           if (tesseract::common::satisfiesLimits<double>(new_sol, limits))
-          {
-            tesseract::common::enforceLimits<double>(new_sol, limits);
             redundant_sols.push_back(new_sol.template cast<FloatType>());
-          }
 
           getRedundantSolutionsHelper<FloatType>(redundant_sols, new_sol, limits, current_index + 1, end_index);
         }
@@ -271,13 +271,12 @@ inline void getRedundantSolutionsHelper(std::vector<VectorX<FloatType>>& redunda
         {
           /** @brief Making this thread_local does not help */
           Eigen::VectorXd new_sol = sol;
-          new_sol[*current_index] = val;
+          // Snap only the value shifted here, which the checks above accept within a tolerance of a limit. The other
+          // joints keep the caller's values, so a solution past a limit stays past it and the caller can reject it.
+          new_sol[*current_index] = std::clamp(val, limits(*current_index, 0), limits(*current_index, 1));
 
           if (tesseract::common::satisfiesLimits<double>(new_sol, limits))
-          {
-            tesseract::common::enforceLimits<double>(new_sol, limits);
             redundant_sols.push_back(new_sol.template cast<FloatType>());
-          }
 
           getRedundantSolutionsHelper<FloatType>(redundant_sols, new_sol, limits, current_index + 1, end_index);
         }
@@ -289,6 +288,9 @@ inline void getRedundantSolutionsHelper(std::vector<VectorX<FloatType>>& redunda
 /**
  * @brief Kinematics only return solution between PI and -PI. Provided the limits it will append redundant solutions.
  * @details The list of redundant solutions does not include the provided solutions.
+ * In each redundant solution only the joints shifted by a multiple of 2 PI differ from the provided solution. A shifted
+ * joint that lands within tolerance outside its limits is snapped onto the limit; every other joint keeps the provided
+ * value, even when that value is within tolerance outside its limits.
  * @param solutions The object to populate with redundant solutions
  * @param sol The solution to calculate redundant solutions about
  * @param limits The joint limits of the robot
@@ -324,6 +326,9 @@ inline void getRedundantSolutions(std::vector<VectorX<FloatType>>& solutions,
 /**
  * @brief Kinematics only return solution between PI and -PI. Provided the limits it will append redundant solutions.
  * @details The list of redundant solutions does not include the provided solutions.
+ * In each redundant solution only the joints shifted by a multiple of 2 PI differ from the provided solution. A shifted
+ * joint that lands within tolerance outside its limits is snapped onto the limit; every other joint keeps the provided
+ * value, even when that value is within tolerance outside its limits.
  * @param sol The solution to calculate redundant solutions about
  * @param limits The joint limits of the robot
  * @param redundancy_capable_joints The indices of the redundancy capable joints
