@@ -383,6 +383,7 @@ inline void harmonizeTowardZero(Eigen::Ref<VectorX<FloatType>> qs,
 
 /**
  * @brief This takes the array of floats and modifies them in place to be between [-PI, PI] relative to limits median
+ * @details A joint whose lower or upper limit is not finite has no median, so its value is left unchanged.
  * @param qs A pointer to a float array
  * @param position_limits The limits leveraged for calculating median
  */
@@ -396,7 +397,10 @@ inline void harmonizeTowardMedian(Eigen::Ref<VectorX<FloatType>> qs,
 
   for (const auto& i : redundancy_capable_joints)
   {
-    const auto mean = (position_limits(i, 0) + position_limits(i, 1)) / 2.0;
+    if (!std::isfinite(position_limits(i, 0)) || !std::isfinite(position_limits(i, 1)))
+      continue;
+
+    const auto mean = (position_limits(i, 0) + position_limits(i, 1)) / FloatType(2);
     const auto diff = std::fmod((qs[i] - mean) + pi, two_pi);
     const auto vv = (diff < 0) ? (diff + pi) : (diff - pi);
     qs[i] = (vv + mean);
