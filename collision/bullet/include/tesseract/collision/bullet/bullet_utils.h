@@ -236,11 +236,15 @@ bool GetSupportSegmentDirection(const btConvexShape* shape, const btVector3& loc
 btTransform getLinkTransformFromCOW(const btCollisionObjectWrapper* cow);
 
 /**
- * @brief Get the index, among the link's collision geometries, of the shape a contact wrapper belongs to
- * @details A link with one geometry reports 0. Otherwise the link's top level shape is a compound of its geometries,
- * so the index is that of the wrapper directly below the root, however deep the contact wrapper is nested.
+ * @brief Get the index of the link shape a contact wrapper belongs to, among the link's shapes added to its compound
+ * @details A link with one geometry reports 0. Otherwise the link's top level shape is a compound, and the index is
+ * the child index, in that compound, of the wrapper directly below the root, however deep the contact wrapper is
+ * nested. The compound holds only the link's non-empty shapes, in the order of its collision geometries: a geometry
+ * for which createShapePrimitive returns nullptr (e.g. an empty mesh or an empty SDF grid) is not added, so a later
+ * geometry's index is its index in getCollisionGeometries() minus the number of geometries skipped before it.
  * @param cow Bullet collision object wrapper of the contacting (leaf) shape
- * @return Index of the shape in the link's collision geometries
+ * @return Child index of the contacting shape in the link's compound, which equals its index in the link's collision
+ * geometries only when no earlier geometry was skipped
  */
 int getLinkShapeIndexFromCOW(const btCollisionObjectWrapper* cow);
 

@@ -14,6 +14,7 @@ TESSERACT_COMMON_IGNORE_WARNINGS_POP
 
 #include <array>
 #include <cmath>
+#include <set>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -273,12 +274,14 @@ inline ContactResultVector sweepPastObstacle(ContinuousContactManager& checker,
                                              const Eigen::Isometry3d& pose2)
 {
   checker.addCollisionObject("moving_link", 0, moving_shapes, moving_shape_poses);
-  checker.addCollisionObject("obstacle_link", 0, CollisionShapesConst{ obstacle_shape }, { obstacle_pose });
+  checker.addCollisionObject(
+      "obstacle_link", 0, CollisionShapesConst{ obstacle_shape }, { Eigen::Isometry3d::Identity() });
   checker.setActiveCollisionObjects({ "moving_link" });
   checker.setCollisionMarginData(CollisionMarginData(0.0));
 
+  // The obstacle is placed by its link pose, so its shape is the root of its collision object
   tesseract::common::LinkIdTransformMap location;
-  location["obstacle_link"] = Eigen::Isometry3d::Identity();
+  location["obstacle_link"] = obstacle_pose;
   checker.setCollisionObjectsTransform(location);
   checker.setCollisionObjectsTransform("moving_link", pose1, pose2);
 
@@ -314,6 +317,47 @@ inline void expectPointNear(const Eigen::Vector3d& actual, const Eigen::Vector3d
 }
 
 /**
+ * @brief Subshape id of a contact on a shape that is the root of its link's collision object, not a compound child
+ * @details Bullet gives the root wrapper the index -1; a shape inside a compound gets its child index in that compound.
+ */
+constexpr int ROOT_SUBSHAPE_ID = -1;
+
+/** @brief Number of triangles appendBoxTriangles adds per box */
+constexpr int BOX_TRIANGLE_COUNT = 12;
+
+/** @brief Expect a subshape id to be a triangle of the box_index-th box of a makeBoxesMesh mesh */
+inline void expectTriangleSubshapeId(int subshape_id, int box_index)
+{
+  EXPECT_GE(subshape_id, box_index * BOX_TRIANGLE_COUNT);
+  EXPECT_LT(subshape_id, (box_index + 1) * BOX_TRIANGLE_COUNT);
+}
+
+/**
+ * @brief A 0.2 m cube octree of 0.1 m voxels centered at (0.4, 0, 0), away from the octree origin
+ * @details Each voxel box is a child of the octree compound at its voxel center, so with a pose on the link the voxels
+ * sit three levels deep with a non-identity transform at both the link compound and the octree compound.
+ */
+inline tesseract::geometry::Octree::Ptr makeOffsetCubeOctree()
+{
+  auto ot = std::make_shared<octomap::OcTree>(0.1);
+  for (double x : { 0.35, 0.45 })
+    for (double y : { -0.05, 0.05 })
+      for (double z : { -0.05, 0.05 })
+        ot->updateNode(octomap::point3d(static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)), true);
+
+  return std::make_shared<tesseract::geometry::Octree>(ot, tesseract::geometry::OctreeSubType::BOX);
+}
+
+/** @brief A triangle mesh of two 0.2 m cubes, the first centered at the origin and the second at (0.5, 0, 0) */
+inline tesseract::geometry::Mesh::Ptr makeTwoSeparateCubesMesh()
+{
+  return makeBoxesMesh<tesseract::geometry::Mesh>({
+      { Eigen::Vector3d::Zero(), Eigen::Vector3d::Constant(0.1) },
+      { Eigen::Vector3d(0.5, 0, 0), Eigen::Vector3d::Constant(0.1) },
+  });
+}
+
+/**
  * @brief Sweep the moving link 2 m along x, from clear of a 0.1 m wall at the origin through it, and expect a contact
  * @details The link starts and ends 0.9 m from the wall, so only a correct sweep finds the contact. The link frame data
  * must be the moving link's pose at the start and end of the sweep, whatever the nesting depth of the contacting
@@ -339,11 +383,135 @@ inline void runTestSweepThroughWall(ContinuousContactManager& checker,
     EXPECT_EQ(cr.link_ids[1], tesseract::common::LinkId("moving_link"));
     EXPECT_EQ(cr.shape_id[0], 0);
     EXPECT_EQ(cr.shape_id[1], expected_shape_id);
+    EXPECT_EQ(cr.subshape_id[0], ROOT_SUBSHAPE_ID);
+    EXPECT_GE(cr.subshape_id[1], 0);
     expectPoseNear(cr.transform[0], Eigen::Isometry3d::Identity());
     expectPoseNear(cr.transform[1], pose1);
     expectPoseNear(cr.cc_transform[1], pose2);
     expectPointNear(cr.nearest_points_local[0], cr.nearest_points[0]);
   }
+}
+
+/** @brief Quarter turn about z of the moving link in the rotating sweeps, in rad */
+constexpr double QUARTER_TURN = M_PI_2;
+
+/**
+ * @brief Rotate the moving link about the world z axis, from identity to a quarter turn, past a static post
+ * @details The post is a 0.1 m x 0.1 m x 1 m box at post_position, alone on its link. Every contact must be a
+ * penetration of the shape at expected_shape_id, reported with the link pose at the start and end of the motion.
+ * @param expected_shape_id Index in shapes of the shape that reaches the post
+ */
+inline void runTestRotateIntoPost(ContinuousContactManager& checker,
+                                  const CollisionShapesConst& shapes,
+                                  const tesseract::common::VectorIsometry3d& shape_poses,
+                                  const Eigen::Vector3d& post_position,
+                                  int expected_shape_id)
+{
+  auto post = std::make_shared<tesseract::geometry::Box>(0.1, 0.1, 1.0);
+  const Eigen::Isometry3d pose1 = Eigen::Isometry3d::Identity();
+  const Eigen::Isometry3d pose2 = makePose(0, 0, 0, QUARTER_TURN);
+  ContactResultVector result_vector =
+      sweepPastObstacle(checker,
+                        shapes,
+                        shape_poses,
+                        post,
+                        makePose(post_position.x(), post_position.y(), post_position.z()),
+                        pose1,
+                        pose2);
+
+  EXPECT_FALSE(result_vector.empty());
+  for (const auto& cr : result_vector)
+  {
+    EXPECT_LT(cr.distance, 0.0);
+    EXPECT_EQ(cr.link_ids[0], tesseract::common::LinkId("obstacle_link"));
+    EXPECT_EQ(cr.link_ids[1], tesseract::common::LinkId("moving_link"));
+    EXPECT_EQ(cr.shape_id[0], 0);
+    EXPECT_EQ(cr.shape_id[1], expected_shape_id);
+    EXPECT_EQ(cr.subshape_id[0], ROOT_SUBSHAPE_ID);
+    EXPECT_GE(cr.subshape_id[1], 0);
+    expectPoseNear(cr.transform[1], pose1);
+    expectPoseNear(cr.cc_transform[1], pose2);
+  }
+}
+
+/** @brief The (shape id, subshape id) pairs of every contact on the given link */
+inline std::set<std::pair<int, int>> contactShapeIds(const ContactResultVector& result_vector,
+                                                     const tesseract::common::LinkId& link_id)
+{
+  std::set<std::pair<int, int>> ids;
+  for (const auto& cr : result_vector)
+  {
+    for (std::size_t i = 0; i < 2; ++i)
+    {
+      if (cr.link_ids[i] == link_id)
+        ids.emplace(cr.shape_id[i], cr.subshape_id[i]);
+    }
+  }
+  return ids;
+}
+
+/**
+ * @brief Expect a discrete check and a zero motion cast check of the same contact to report the same shape and
+ * subshape ids on the moving link
+ * @details The moving link carries a sphere clear of everything and, as its second shape, the nested shape under test
+ * with a rotated and offset pose. A static 0.1 m box sits at obstacle_pose in the frame of the nested shape. A cast
+ * whose start and end poses coincide covers the same space as the discrete shape, so the same children must touch the
+ * box. The cast shape is rebuilt from the discrete one, so equal subshape ids show it keeps the children in order.
+ * @param discrete An empty discrete contact manager
+ * @param cast An empty continuous contact manager
+ * @param shape The nested shape under test
+ * @param obstacle_pose Pose of the box in the frame of shape
+ * @return The (shape id, subshape id) pairs on the moving link, equal for both checks
+ */
+inline std::set<std::pair<int, int>> expectDiscreteAndCastShapeIdsEqual(DiscreteContactManager& discrete,
+                                                                        ContinuousContactManager& cast,
+                                                                        const CollisionShapeConstPtr& shape,
+                                                                        const Eigen::Isometry3d& obstacle_pose)
+{
+  const tesseract::common::LinkId moving_id("moving_link");
+  const tesseract::common::LinkId obstacle_id("obstacle_link");
+  const Eigen::Isometry3d moving_pose = makePose(0.1, -0.2, 0.05, 0.3);
+  const Eigen::Isometry3d shape_pose = makePose(0, 0, 0.05, 0.4);
+  const CollisionShapesConst shapes{ std::make_shared<tesseract::geometry::Sphere>(0.05), shape };
+  const tesseract::common::VectorIsometry3d shape_poses{ makePose(0, 0, 1.5), shape_pose };
+  auto box = std::make_shared<tesseract::geometry::Box>(0.1, 0.1, 0.1);
+  const Eigen::Isometry3d box_world_pose = moving_pose * shape_pose * obstacle_pose;
+
+  discrete.addCollisionObject("moving_link", 0, shapes, shape_poses);
+  discrete.addCollisionObject("obstacle_link", 0, CollisionShapesConst{ box }, { Eigen::Isometry3d::Identity() });
+  discrete.setActiveCollisionObjects({ "moving_link", "obstacle_link" });
+  discrete.setCollisionMarginData(CollisionMarginData(0.0));
+  tesseract::common::LinkIdTransformMap location;
+  location[moving_id] = moving_pose;
+  location[obstacle_id] = box_world_pose;
+  discrete.setCollisionObjectsTransform(location);
+  ContactResultMap discrete_result;
+  discrete.contactTest(discrete_result, ContactRequest(ContactTestType::ALL));
+  ContactResultVector discrete_vector;
+  discrete_result.flattenCopyResults(discrete_vector);
+
+  const ContactResultVector cast_vector =
+      sweepPastObstacle(cast, shapes, shape_poses, box, box_world_pose, moving_pose, moving_pose);
+
+  for (const ContactResultVector* results : std::array<const ContactResultVector*, 2>{ &discrete_vector, &cast_vector })
+  {
+    for (const auto& cr : *results)
+    {
+      const std::size_t o = (cr.link_ids[0] == obstacle_id) ? 0 : 1;
+      EXPECT_EQ(cr.link_ids[o], obstacle_id);
+      EXPECT_EQ(cr.shape_id[o], 0);
+      EXPECT_EQ(cr.subshape_id[o], ROOT_SUBSHAPE_ID);
+    }
+  }
+
+  const std::set<std::pair<int, int>> discrete_ids = contactShapeIds(discrete_vector, moving_id);
+  const std::set<std::pair<int, int>> cast_ids = contactShapeIds(cast_vector, moving_id);
+  EXPECT_FALSE(discrete_ids.empty());
+  EXPECT_EQ(discrete_ids, cast_ids);
+  for (const auto& ids : cast_ids)
+    EXPECT_EQ(ids.first, 1);
+
+  return cast_ids;
 }
 
 }  // namespace detail
@@ -394,6 +562,8 @@ inline void runTestNestedCompoundMeshOffsetPose(DiscreteContactManager& checker)
     EXPECT_EQ(cr.link_ids[o], obstacle_id);
     EXPECT_EQ(cr.shape_id[m], 1);
     EXPECT_EQ(cr.shape_id[o], 0);
+    detail::expectTriangleSubshapeId(cr.subshape_id[m], 0);
+    EXPECT_EQ(cr.subshape_id[o], detail::ROOT_SUBSHAPE_ID);
     detail::expectPoseNear(cr.transform[m], moving_pose);
     detail::expectPoseNear(cr.transform[o], obstacle_pose);
     detail::expectPointNear(cr.nearest_points_local[m], moving_pose.inverse() * cr.nearest_points[m]);
@@ -505,6 +675,111 @@ inline void runTestCastNestedCompoundMeshSecondShapeOffsetPose(ContinuousContact
                                     detail::makeTwoCubeCompoundMesh<tesseract::geometry::Mesh>() },
                                   { detail::makePose(0, 0, 1.5), detail::makePose(0, 0, 0.05, M_PI_2) },
                                   1);
+}
+
+// Rotating link sweeps. A pure translation d of the link gives every nested shape with link frame transform S the cast
+// motion S^-1 T(d) S = T(R^T d), whatever the translation of S, so translation sweeps cannot tell a wrong S from the
+// right one by its translation. A rotation Rz of the link about its origin moves a shape at S = T(p) R to Rz T(p) R:
+// its origin swings from p to Rz p, a lever arm that depends on the translation of S. The cast is the convex hull of
+// each leaf shape at its start and end pose, so the posts below sit where that hull passes for the correct S only.
+
+/**
+ * @brief Rotating cast: a 0.2 m cube Mesh at (0.5, 0, 0) on a link turning a quarter turn about z, past a post at
+ * (0.25, 0.25, 0)
+ * @details The cube moves from (0.5, 0) to (0, 0.5), so its cast hull passes over the post, midway along the chord
+ * and clear of the start and end cube by 0.1 m. Swept as if spinning about its own center (outer translation dropped),
+ * the cube would stay within 0.15 m of (0.5, 0) and miss the post by 0.14 m.
+ */
+inline void runTestCastRotatingMeshLeverArm(ContinuousContactManager& checker)
+{
+  detail::runTestRotateIntoPost(
+      checker, { detail::makeCubeMesh() }, { detail::makePose(0.5, 0, 0) }, Eigen::Vector3d(0.25, 0.25, 0), 0);
+}
+
+/**
+ * @brief Rotating cast: a 0.2 m cube Octree at (0.5, 0, 0) on a link turning a quarter turn about z, past a post at
+ * (0.25, 0.25, 0)
+ * @details The same motion and post as runTestCastRotatingMeshLeverArm, with the cube made of eight voxel boxes.
+ */
+inline void runTestCastRotatingOctreeLeverArm(ContinuousContactManager& checker)
+{
+  detail::runTestRotateIntoPost(
+      checker, { detail::makeCubeOctree() }, { detail::makePose(0.5, 0, 0) }, Eigen::Vector3d(0.25, 0.25, 0), 0);
+}
+
+/**
+ * @brief Rotating cast: a CompoundMesh of Mesh parts at (0.5, 0, 0), nested three compounds deep as the second shape
+ * on a link turning a quarter turn about z, past a post at (0.25, 0.25, 0)
+ * @details The same motion and post as runTestCastRotatingMeshLeverArm. The sphere on the link sits on the rotation
+ * axis above the post, so it stays clear.
+ */
+inline void runTestCastRotatingCompoundMeshLeverArm(ContinuousContactManager& checker)
+{
+  detail::runTestRotateIntoPost(checker,
+                                { std::make_shared<tesseract::geometry::Sphere>(0.05),
+                                  detail::makeTwoCubeCompoundMesh<tesseract::geometry::Mesh>() },
+                                { detail::makePose(0, 0, 1.5), detail::makePose(0.5, 0, 0) },
+                                Eigen::Vector3d(0.25, 0.25, 0),
+                                1);
+}
+
+/**
+ * @brief Rotating cast: an Octree whose voxels are offset from its origin, on a link with a rotated and offset pose,
+ * turning a quarter turn about z past a post at (-0.15, 0.4, 0)
+ * @details Each voxel box sits three levels deep at S = A T(c): A = T(0.5, 0, 0) Rz(pi/2) is the octree pose on the
+ * link and c its voxel center in the octree, c = (0.4, 0, 0) for the cube as a whole. Mesh and CompoundMesh children
+ * have identity transforms, so this is the only nesting where the order of composition matters.
+ * - Correct, S = A T(c): the cube moves from (0.5, 0.4) to (-0.4, 0.5) and its cast hull crosses the post, clear of
+ *   the start and end cube by 0.5 m and 0.1 m.
+ * - Reversed composition, T(c) A: the cast end is (-0.4, 1.3), and the hull misses the post by 0.22 m.
+ * - Outer translation dropped, Rz(pi/2) T(c): the cast end is (0.1, 0), and the hull misses the post by 0.26 m.
+ */
+inline void runTestCastRotatingOffsetOctreeRotatedPose(ContinuousContactManager& checker)
+{
+  detail::runTestRotateIntoPost(checker,
+                                { detail::makeOffsetCubeOctree() },
+                                { detail::makePose(0.5, 0, 0, detail::QUARTER_TURN) },
+                                Eigen::Vector3d(-0.15, 0.4, 0),
+                                0);
+}
+
+/**
+ * @brief Subshape ids: a Mesh of two separate cubes, touched by a box at the second cube only
+ * @details Discrete and cast must report the same triangles, all of the second cube.
+ */
+inline void runTestNestedMeshSubshapeIds(DiscreteContactManager& discrete, ContinuousContactManager& cast)
+{
+  const std::set<std::pair<int, int>> ids = detail::expectDiscreteAndCastShapeIdsEqual(
+      discrete, cast, detail::makeTwoSeparateCubesMesh(), detail::makePose(0.57, 0.06, 0.03, 0.2));
+  for (const auto& id : ids)
+    detail::expectTriangleSubshapeId(id.second, 1);
+}
+
+/**
+ * @brief Subshape ids: an Octree of eight voxels, touched by a box at the four voxels with x center 0.45 m only
+ * @details The box spans x in [0.41, 0.53] m, clear of the voxels with x center 0.35 m, and overlaps both voxel rows
+ * in y and z. Discrete and cast must report the same four voxels.
+ */
+inline void runTestNestedOctreeSubshapeIds(DiscreteContactManager& discrete, ContinuousContactManager& cast)
+{
+  const std::set<std::pair<int, int>> ids = detail::expectDiscreteAndCastShapeIdsEqual(
+      discrete, cast, detail::makeOffsetCubeOctree(), detail::makePose(0.47, 0.04, 0.03, 0.2));
+  EXPECT_EQ(ids.size(), std::size_t{ 4 });
+}
+
+/**
+ * @brief Subshape ids: a CompoundMesh of two cube Mesh parts, touched by a box at the +y part only
+ * @details The subshape id is the triangle index in its Mesh part. Discrete and cast must report the same triangles.
+ */
+inline void runTestNestedCompoundMeshSubshapeIds(DiscreteContactManager& discrete, ContinuousContactManager& cast)
+{
+  const std::set<std::pair<int, int>> ids =
+      detail::expectDiscreteAndCastShapeIdsEqual(discrete,
+                                                 cast,
+                                                 detail::makeTwoCubeCompoundMesh<tesseract::geometry::Mesh>(),
+                                                 detail::makePose(0.03, 0.07, 0.02, 0.2));
+  for (const auto& id : ids)
+    detail::expectTriangleSubshapeId(id.second, 0);
 }
 
 inline void runTest(ContinuousContactManager& checker)
