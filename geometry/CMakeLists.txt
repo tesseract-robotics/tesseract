@@ -25,6 +25,7 @@ set(SUPPORTED_COMPONENTS ${SUPPORTED_COMPONENTS} "geometry" PARENT_SCOPE)
 
 add_library(
   geometry
+  src/content_hash.cpp
   src/conversions.cpp
   src/geometry.cpp
   src/utils.cpp
@@ -56,7 +57,7 @@ target_link_libraries(
          octomath
          cereal::cereal
          assimp::assimp
-  PRIVATE tesseract::tinyvdb)
+  PRIVATE tesseract::tinyvdb tesseract::xxhash)
 target_compile_options(geometry PRIVATE ${TESSERACT_COMPILE_OPTIONS_PRIVATE})
 target_compile_options(geometry PUBLIC ${TESSERACT_COMPILE_OPTIONS_PUBLIC})
 target_compile_definitions(geometry PRIVATE ${TESSERACT_COMPILE_DEFINITIONS_PRIVATE})

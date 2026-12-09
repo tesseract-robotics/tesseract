@@ -27,6 +27,7 @@
 #include <tesseract/common/macros.h>
 TESSERACT_COMMON_IGNORE_WARNINGS_PUSH
 #include <boost/uuid/uuid.hpp>
+#include <atomic>
 #include <memory>
 #include <string>
 #include <vector>
@@ -34,6 +35,7 @@ TESSERACT_COMMON_IGNORE_WARNINGS_PUSH
 TESSERACT_COMMON_IGNORE_WARNINGS_POP
 
 #include <tesseract/common/fwd.h>
+#include <tesseract/geometry/content_hash.h>
 
 namespace tesseract::geometry
 {
@@ -89,15 +91,65 @@ public:
   /** @brief Get the geometry UUID */
   const boost::uuids::uuid& getUUID() const;
 
+  /**
+   * @brief A 128-bit hash of the geometry's content, as opposed to its identity (the UUID).
+   * @details Two geometries with the same content have the same hash, however and wherever they were constructed: the
+   * same mesh loaded twice, or built in memory, hashes alike. The content is what a collision backend builds from: the
+   * type and its parameters, and for meshes the vertices, faces and scale (not the resource it was loaded from, nor
+   * normals, colors, materials or textures). A field backed by a function has no comparable content; its hash falls
+   * back to its identity (type and UUID).
+   *
+   * The hash is computed on first use and cached in the object; it is not serialized. Concurrent first use from several
+   * threads is safe (each may compute it, all publish the same value). Copies carry the cached value.
+   */
+  ContentHash getContentHash() const;
+
   bool operator==(const Geometry& rhs) const;
   bool operator!=(const Geometry& rhs) const;
 
+protected:
+  /**
+   * @brief Compute the content hash (see getContentHash()). Called at most once per object until the content changes.
+   * @details The default hashes the type and the UUID: identity, never a false match. Each geometry type overrides it
+   * with its content.
+   */
+  virtual ContentHash computeContentHash() const;
+
+  /** @brief Drop the cached content hash; call from any method that changes the content. Not thread-safe. */
+  void invalidateContentHash();
+
 private:
+  /** @brief The lazily computed content hash, published lock-free; copies carry a computed value. */
+  class ContentHashCache
+  {
+  public:
+    ContentHashCache() = default;
+    ~ContentHashCache() = default;
+    ContentHashCache(const ContentHashCache& other);
+    ContentHashCache& operator=(const ContentHashCache& other);
+    ContentHashCache(ContentHashCache&& other) noexcept;
+    ContentHashCache& operator=(ContentHashCache&& other) noexcept;
+
+    /** @brief The cached value, if computed */
+    bool get(ContentHash& value) const;
+    /** @brief Publish a computed value (racing writers publish the same value) */
+    void set(const ContentHash& value) const;
+    void reset();
+
+  private:
+    mutable std::atomic<std::uint64_t> low_{ 0 };
+    mutable std::atomic<std::uint64_t> high_{ 0 };
+    mutable std::atomic<bool> ready_{ false };
+  };
+
   /** @brief The type of the shape */
   GeometryType type_;
 
   /** @brief The uuid of the shape */
   boost::uuids::uuid uuid_{};
+
+  /** @brief The cached content hash (not serialized) */
+  ContentHashCache content_hash_;
 
   template <class Archive>
   friend void ::tesseract::geometry::serialize(Archive& ar, Geometry& obj);

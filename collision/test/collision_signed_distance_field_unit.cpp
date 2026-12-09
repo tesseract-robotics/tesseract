@@ -1438,11 +1438,18 @@ TEST(TesseractCollisionSignedDistanceFieldUnit, MeshesShareOneLazyTreeAcrossBack
   EXPECT_EQ(hull->triangles.get(), cow.getSDFTriangles(0));
   EXPECT_EQ(cow.getSDFTriangles(0)->get().triangles.size(), 12U);  // 6 quads
 
-  // A copy of the mesh with a nil UUID cannot be told apart from others, so it gets its own tree.
+  // The cache is keyed on content, not identity: a copy, even one with a nil UUID, shares the tree, and so does the
+  // same mesh built again from scratch; a mesh with other content gets its own.
   auto anonymous = std::make_shared<tesseract::geometry::ConvexMesh>(
       *std::static_pointer_cast<const tesseract::geometry::ConvexMesh>(slab));
   anonymous->setUUID(boost::uuids::uuid{});
-  EXPECT_NE(SDFTriangleTreeCache::get(anonymous).get(), cow.getSDFTriangles(0));
+  EXPECT_EQ(SDFTriangleTreeCache::get(anonymous).get(), cow.getSDFTriangles(0));
+  EXPECT_EQ(
+      SDFTriangleTreeCache::get(std::static_pointer_cast<const tesseract::geometry::PolygonMesh>(makeSlab(true))).get(),
+      cow.getSDFTriangles(0));
+  EXPECT_NE(SDFTriangleTreeCache::get(std::static_pointer_cast<const tesseract::geometry::PolygonMesh>(makeSlab(false)))
+                .get(),
+            cow.getSDFTriangles(0));
   EXPECT_THROW(SDFTriangleTreeCache::get(nullptr), std::invalid_argument);  // NOLINT
   EXPECT_THROW(LazySDFTriangleTree(nullptr), std::invalid_argument);        // NOLINT
 }

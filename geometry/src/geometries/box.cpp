@@ -44,4 +44,12 @@ bool Box::operator==(const Box& rhs) const
 }
 bool Box::operator!=(const Box& rhs) const { return !operator==(rhs); }
 
+ContentHash Box::computeContentHash() const
+{
+  ContentHasher hasher;
+  hasher.add(getType());
+  hasher.add(x_).add(y_).add(z_);
+  return hasher.digest();
+}
+
 }  // namespace tesseract::geometry

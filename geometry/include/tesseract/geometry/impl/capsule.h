@@ -54,6 +54,9 @@ public:
   bool operator==(const Capsule& rhs) const;
   bool operator!=(const Capsule& rhs) const;
 
+protected:
+  ContentHash computeContentHash() const override;
+
 private:
   double r_{ 0 };
   double l_{ 0 };

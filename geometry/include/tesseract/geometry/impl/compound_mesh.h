@@ -78,6 +78,9 @@ public:
   bool operator==(const CompoundMesh& rhs) const;
   bool operator!=(const CompoundMesh& rhs) const;
 
+protected:
+  ContentHash computeContentHash() const override;
+
 private:
   std::vector<std::shared_ptr<PolygonMesh>> meshes_;
 

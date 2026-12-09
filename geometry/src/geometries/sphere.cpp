@@ -40,4 +40,12 @@ bool Sphere::operator==(const Sphere& rhs) const
 }
 bool Sphere::operator!=(const Sphere& rhs) const { return !operator==(rhs); }
 
+ContentHash Sphere::computeContentHash() const
+{
+  ContentHasher hasher;
+  hasher.add(getType());
+  hasher.add(r_);
+  return hasher.digest();
+}
+
 }  // namespace tesseract::geometry
