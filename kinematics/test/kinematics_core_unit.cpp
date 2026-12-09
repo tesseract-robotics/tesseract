@@ -21,6 +21,7 @@ TESSERACT_COMMON_IGNORE_WARNINGS_POP
 #include <Eigen/Geometry>
 #include <Eigen/QR>
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <random>
@@ -302,6 +303,46 @@ void runRedundantSolutionsTest()
 
     EXPECT_EQ(solutions.size(), 27);
     expect_unique_solutions(solutions);
+  }
+
+  // Half of satisfiesLimits' default 1e-6 absolute tolerance [rad]: accepted as within limits, yet past the limit
+  const double past_limit_offset = 5e-7;
+
+  {  // Test that a joint the expansion does not shift keeps its value, even within tolerance past its limit
+    Eigen::MatrixX2d limits(2, 2);
+    limits << -2.0 * M_PI, 2.0 * M_PI, -1.0, 1.0;
+
+    tesseract::kinematics::VectorX<FloatType> q(2);
+    q << static_cast<FloatType>(0.0), static_cast<FloatType>(limits(1, 1) + past_limit_offset);
+    ASSERT_GT(static_cast<double>(q(1)), limits(1, 1));
+
+    std::vector<Eigen::Index> redundancy_capable_joints = { 0 };
+    std::vector<tesseract::kinematics::VectorX<FloatType>> solutions =
+        tesseract::kinematics::getRedundantSolutions<FloatType>(q, limits, redundancy_capable_joints);
+
+    EXPECT_EQ(solutions.size(), 2);
+    for (const auto& solution : solutions)
+      EXPECT_EQ(solution(1), q(1)) << solution.transpose();
+  }
+
+  {  // Test that the joint the expansion shifts to within tolerance past its limit is snapped onto the limit
+    Eigen::MatrixX2d limits(1, 2);
+    limits << -2.0 * M_PI, 2.0 * M_PI;
+
+    tesseract::kinematics::VectorX<FloatType> q(1);
+    q << static_cast<FloatType>(-past_limit_offset);
+
+    std::vector<Eigen::Index> redundancy_capable_joints = { 0 };
+    std::vector<tesseract::kinematics::VectorX<FloatType>> solutions =
+        tesseract::kinematics::getRedundantSolutions<FloatType>(q, limits, redundancy_capable_joints);
+
+    // q(0) - 2 pi lands past the lower limit and is snapped onto it; q(0) + 2 pi is inside the limits. Compare in
+    // FloatType: the snapped value is the double limit cast to FloatType, which for float rounds below the limit.
+    ASSERT_EQ(solutions.size(), 2);
+    const auto lower = std::find_if(
+        solutions.begin(), solutions.end(), [](const auto& solution) { return solution(0) < FloatType(0); });
+    ASSERT_NE(lower, solutions.end());
+    EXPECT_EQ((*lower)(0), static_cast<FloatType>(limits(0, 0))) << lower->transpose();
   }
 
   {  // Edge-case tests
