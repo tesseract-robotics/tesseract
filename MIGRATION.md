@@ -46,6 +46,70 @@ catch (const std::exception& e)
 }
 ```
 
+## Logging: console_bridge Replaced by spdlog
+
+Tesseract now logs through spdlog instead of console_bridge. Code that configures logging through console_bridge still
+compiles when console_bridge is reachable through another dependency (for example urdfdom), but it no longer affects
+Tesseract's output. Include `<tesseract/common/logging.h>` and use the replacements below
+(`common/include/tesseract/common/logging.h`; usage guide in `docs/page_logging.dox`).
+
+| console_bridge | Replacement |
+|----------------|-------------|
+| `#include <console_bridge/console.h>` | `#include <tesseract/common/logging.h>` |
+| `CONSOLE_BRIDGE_logDebug(...)` | `TESSERACT_LOG_DEBUG(...)` |
+| `CONSOLE_BRIDGE_logInform(...)` | `TESSERACT_LOG_INFO(...)` |
+| `CONSOLE_BRIDGE_logWarn(...)` | `TESSERACT_LOG_WARN(...)` |
+| `CONSOLE_BRIDGE_logError(...)` | `TESSERACT_LOG_ERROR(...)` |
+| (none) | `TESSERACT_LOG_TRACE(...)`, `TESSERACT_LOG_CRITICAL(...)`, `TESSERACT_LOG_<LEVEL>_NAMED(name, ...)` |
+| `console_bridge::setLogLevel(CONSOLE_BRIDGE_LOG_DEBUG)` | `tesseract::common::getLogger()->set_level(spdlog::level::debug)` |
+| `console_bridge::getLogLevel() < CONSOLE_BRIDGE_LOG_INFO` | `tesseract::common::isLogLevelEnabled(spdlog::level::debug)` |
+| `console_bridge::OutputHandler` + `useOutputHandler()` | an spdlog sink on `getLogger()`, `setLogger()`, or `addLogRecordHandler()` |
+
+Levels map from `CONSOLE_BRIDGE_LOG_DEBUG`, `CONSOLE_BRIDGE_LOG_INFO`, `CONSOLE_BRIDGE_LOG_WARN`,
+`CONSOLE_BRIDGE_LOG_ERROR` and `CONSOLE_BRIDGE_LOG_NONE` to `spdlog::level::debug`, `info`, `warn`,
+`err` and `off`. The default logger is named `tesseract`, writes to stderr and starts at `info`.
+There is no environment variable; set the level in code. `set_level` on the default logger does
+not change named loggers that already exist; set those through their own handle.
+
+The macros take an fmt format string instead of a printf format string. The format string is
+checked at compile time only under C++20; under the default C++17 a malformed one compiles and
+logs "Unable to format log message". A leftover printf specifier such as `%s` is printed
+literally under both:
+
+```cpp
+// Before
+CONSOLE_BRIDGE_logError("Link '%s' has %d children", name.c_str(), n);
+
+// After
+TESSERACT_LOG_ERROR("Link '{}' has {} children", name, n);
+```
+
+Custom output goes through spdlog or a structured-record handler:
+
+```cpp
+#include <tesseract/common/logging.h>
+
+// Configure the default logger (level, pattern, sinks) with the normal spdlog API
+auto logger = tesseract::common::getLogger();
+logger->set_level(spdlog::level::debug);
+logger->sinks().push_back(my_sink);
+
+// Or receive every record emitted through the TESSERACT_LOG_* macros
+auto id = tesseract::common::addLogRecordHandler([](const tesseract::common::LogRecord& record) {
+  forward(record.level, record.logger_name, record.message);
+});
+tesseract::common::removeLogRecordHandler(id);
+```
+
+`setLogger()` replaces the default logger; the replacement must be named `tesseract` and installed during
+single-threaded startup. Direct calls such as `logger->info(...)` bypass `LogRecordHandler` callbacks; use the
+`TESSERACT_LOG_*` macros or `emitLogRecord()` when handlers must see the event.
+
+CMake: `tesseract::common` links `spdlog::spdlog` publicly and its package config calls `find_dependency(spdlog)`, so
+spdlog must be installed (`libspdlog-dev` on Debian/Ubuntu, `spdlog` in rosdep and conda). Tesseract targets no
+longer link `console_bridge::console_bridge` or include `<console_bridge/console.h>`; downstream code that still uses
+console_bridge must call `find_package(console_bridge REQUIRED)` and link it itself.
+
 ## Single Package with Components
 
 Previously, tesseract was split into many separate CMake packages (`tesseract_common`, `tesseract_collision`, `tesseract_kinematics`, etc.). Now it is a **single CMake package** called `tesseract` with components.
