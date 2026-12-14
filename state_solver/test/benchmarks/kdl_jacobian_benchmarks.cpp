@@ -5,6 +5,7 @@
 #include <tesseract/state_solver/kdl/kdl_state_solver.h>
 #include <tesseract/urdf/urdf_parser.h>
 
+#include <cstdint>
 #include <memory>
 #include <vector>
 
@@ -51,7 +52,7 @@ void jacobianLoop(benchmark::State& state, const KDLStateSolver& solver)
   const Eigen::VectorXd q = configuration(static_cast<Eigen::Index>(joint_ids.size()));
   for (auto _ : state)
     benchmark::DoNotOptimize(solver.getJacobian(joint_ids, q, link_id));
-  state.SetItemsProcessed(state.iterations());
+  state.SetItemsProcessed(static_cast<int64_t>(state.iterations()));
 }
 }  // namespace
 
