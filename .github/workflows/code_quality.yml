@@ -89,7 +89,7 @@ jobs:
           restore-keys: ctcache-clang-tidy-17-
 
       - name: Build and Tests
-        uses: tesseract-robotics/colcon-action@v16
+        uses: tesseract-robotics/colcon-action@v17
         with:
           ccache-prefix: ${{ matrix.job_type }}
           vcs-file: dependencies_jammy.repos
