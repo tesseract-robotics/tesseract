@@ -50,7 +50,7 @@ void jacobianLoop(benchmark::State& state, const KDLStateSolver& solver)
   const std::vector<tesseract::common::JointId> joint_ids = solver.getActiveJointIds();
   const tesseract::common::LinkId link_id("tool0");
   const Eigen::VectorXd q = configuration(static_cast<Eigen::Index>(joint_ids.size()));
-  for (auto _ : state)
+  for (auto _ : state)  // NOLINT
     benchmark::DoNotOptimize(solver.getJacobian(joint_ids, q, link_id));
   state.SetItemsProcessed(static_cast<int64_t>(state.iterations()));
 }
