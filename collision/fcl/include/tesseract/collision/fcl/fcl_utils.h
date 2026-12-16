@@ -294,6 +294,19 @@ bool needsCollisionCheck(const CollisionObjectWrapper* cd1,
                          const tesseract::common::LinkIdPair& pair,
                          const std::shared_ptr<const tesseract::common::ContactAllowedValidator>& validator);
 
+/**
+ * @brief Refit the broadphase boxes of @p objects in @p manager
+ *
+ * FCL's incremental update keeps a node whose box compares equal to its object's, and AABB::equal is relative. A
+ * plane's box spans the largest double along its in-plane axes, so its norm overflows and any change compares
+ * equal: its node would keep the box of the pose and contact distance it was registered with. A batch holding a
+ * plane is refit in full instead.
+ * @param manager The broadphase manager holding @p objects
+ * @param objects The objects whose transform or contact distance changed
+ */
+void updateCollisionObjects(fcl::BroadPhaseCollisionManagerd& manager,
+                            const std::vector<CollisionObjectRawPtr>& objects);
+
 bool collisionCallback(fcl::CollisionObjectd* o1, fcl::CollisionObjectd* o2, void* data);
 
 bool distanceCallback(fcl::CollisionObjectd* o1, fcl::CollisionObjectd* o2, void* data);

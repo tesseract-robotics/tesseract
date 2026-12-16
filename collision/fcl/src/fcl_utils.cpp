@@ -38,6 +38,7 @@
  */
 #include <tesseract/common/macros.h>
 TESSERACT_COMMON_IGNORE_WARNINGS_PUSH
+#include <algorithm>
 #include <cassert>
 #include <fcl/geometry/bvh/BVH_model-inl.h>
 #include <fcl/geometry/shape/box-inl.h>
@@ -48,6 +49,7 @@ TESSERACT_COMMON_IGNORE_WARNINGS_PUSH
 #include <fcl/geometry/shape/cone-inl.h>
 #include <fcl/geometry/shape/capsule-inl.h>
 #include <fcl/geometry/octree/octree-inl.h>
+#include <fcl/narrowphase/detail/convexity_based_algorithm/minkowski_diff-inl.h>
 #include <memory>
 #include <stdexcept>
 TESSERACT_COMMON_IGNORE_WARNINGS_POP
@@ -57,6 +59,7 @@ TESSERACT_COMMON_IGNORE_WARNINGS_POP
 #include <tesseract/collision/fcl/fcl_utils.h>
 #include <tesseract/collision/fcl/fcl_collision_geometry_cache.h>
 #include <tesseract/collision/implicit_sdf_collision_solver.h>
+#include <tesseract/collision/plane_contact.h>
 #include <tesseract/geometry/geometries.h>
 #include <tesseract/geometry/impl/signed_distance_field.h>
 #include <utility>
@@ -359,7 +362,146 @@ bool processImplicitSDFPair(const CollisionObjectWrapper& cow1,
   }
   return cdata.done;
 }
+
+bool isPlane(const fcl::CollisionObjectd* object)
+{
+  return object->collisionGeometry()->getNodeType() == fcl::GEOM_PLANE;
+}
+
+/**
+ * @brief The points of @p object maximizing and minimizing direction.dot(x), in world coordinates
+ *
+ * FCL's distance query hands a Plane to libccd's GJK, which has no support function for it and calls a null pointer;
+ * a plane pair is answered from these extremes instead (computePlaneContact).
+ */
+std::pair<Eigen::Vector3d, Eigen::Vector3d> extremePoints(const fcl::CollisionObjectd& object,
+                                                          const Eigen::Vector3d& direction,
+                                                          const CollisionObjectWrapper& cow)
+{
+  const fcl::Transform3d& tf = object.getTransform();
+  const Eigen::Vector3d local = tf.linear().transpose() * direction;
+  const fcl::CollisionGeometryd& geometry = *object.collisionGeometry();
+
+  Eigen::Vector3d highest = Eigen::Vector3d::Zero();
+  Eigen::Vector3d lowest = Eigen::Vector3d::Zero();
+  double high = -std::numeric_limits<double>::infinity();
+  double low = std::numeric_limits<double>::infinity();
+  const auto include = [&](const Eigen::Vector3d& point) {
+    const double height = local.dot(point);
+    if (height > high)
+    {
+      high = height;
+      highest = point;
+    }
+    if (height < low)
+    {
+      low = height;
+      lowest = point;
+    }
+  };
+
+  switch (geometry.getNodeType())
+  {
+    case fcl::GEOM_BOX:
+    case fcl::GEOM_SPHERE:
+    case fcl::GEOM_CAPSULE:
+    case fcl::GEOM_CONE:
+    case fcl::GEOM_CYLINDER:
+    case fcl::GEOM_CONVEX:
+    {
+      const auto& shape = static_cast<const fcl::ShapeBased&>(geometry);
+      include(fcl::detail::getSupport<double>(&shape, local));
+      include(fcl::detail::getSupport<double>(&shape, Eigen::Vector3d(-local)));
+      break;
+    }
+    case fcl::BV_OBBRSS:
+    {
+      const auto& model = static_cast<const fcl::BVHModel<fcl::OBBRSSd>&>(geometry);
+      for (int i = 0; i < model.num_vertices; ++i)
+        include(model.vertices[i]);
+      break;
+    }
+    case fcl::GEOM_OCTREE:
+    {
+      for (const auto& box : static_cast<const fcl::OcTreed&>(geometry).toBoxes())
+      {
+        const Eigen::Vector3d center(box[0], box[1], box[2]);
+        const Eigen::Vector3d corner = (box[3] / 2.0) * local.unaryExpr([](double v) { return v < 0 ? -1.0 : 1.0; });
+        include(center + corner);
+        include(center - corner);
+      }
+      break;
+    }
+    default:
+      throw std::runtime_error("Link '" + cow.getLinkId().name() + "': FCL cannot compute a distance to a plane from " +
+                               "FCL node type " + std::to_string(static_cast<int>(geometry.getNodeType())));
+  }
+
+  return { tf * highest, tf * lowest };
+}
+
+/** @brief A pair with a plane, at a positive margin: the two-sided plane contact, reported like fcl::distance's */
+bool processPlanePair(const CollisionObjectWrapper& cow1,
+                      const fcl::CollisionObjectd* object1,
+                      const CollisionObjectWrapper& cow2,
+                      const fcl::CollisionObjectd* object2,
+                      const tesseract::common::LinkIdPair& link_pair,
+                      ContactTestData& cdata)
+{
+  if (isPlane(object1) && isPlane(object2))
+    throw std::runtime_error("Links '" + cow1.getLinkId().name() + "' and '" + cow2.getLinkId().name() +
+                             "': FCL cannot compute the distance between two planes");
+
+  const bool plane_first = isPlane(object1);
+  const fcl::CollisionObjectd& plane_object = plane_first ? *object1 : *object2;
+  const fcl::CollisionObjectd& other_object = plane_first ? *object2 : *object1;
+  const CollisionObjectWrapper& other_cow = plane_first ? cow2 : cow1;
+
+  const auto& plane = static_cast<const fcl::Planed&>(*plane_object.collisionGeometry());
+  const fcl::Transform3d& plane_tf = plane_object.getTransform();
+  const Eigen::Vector3d normal = plane_tf.linear() * plane.n;
+  const double offset = plane.d + normal.dot(plane_tf.translation());
+
+  const auto [highest, lowest] = extremePoints(other_object, normal, other_cow);
+  const PlaneContact plane_contact = computePlaneContact(normal, offset, highest, lowest);
+
+  const double security_margin = cdata.collision_margin_data.getCollisionMargin(link_pair);
+  if (plane_contact.distance > security_margin)
+    return false;
+
+  const Eigen::Isometry3d& tf1 = cow1.getCollisionObjectsTransform();
+  const Eigen::Isometry3d& tf2 = cow2.getCollisionObjectsTransform();
+
+  ContactResult contact;
+  contact.link_ids = { cow1.getLinkId(), cow2.getLinkId() };
+  contact.shape_id = { CollisionObjectWrapper::getShapeIndex(object1), CollisionObjectWrapper::getShapeIndex(object2) };
+  contact.subshape_id = { -1, -1 };
+  contact.nearest_points =
+      plane_first ? std::array<Eigen::Vector3d, 2>{ plane_contact.point_on_plane, plane_contact.point_on_shape } :
+                    std::array<Eigen::Vector3d, 2>{ plane_contact.point_on_shape, plane_contact.point_on_plane };
+  contact.nearest_points_local = { tf1.inverse() * contact.nearest_points[0],
+                                   tf2.inverse() * contact.nearest_points[1] };
+  contact.transform = { tf1, tf2 };
+  contact.type_id = { cow1.getTypeID(), cow2.getTypeID() };
+  contact.distance = plane_contact.distance;
+  // From link 0 toward link 1; computePlaneContact's normal points from the plane toward the shape.
+  contact.normal = plane_first ? plane_contact.normal : Eigen::Vector3d(-plane_contact.normal);
+
+  const auto it = cdata.res->find(link_pair);
+  const bool found = (it != cdata.res->end() && !it->second.empty());
+  processResult(cdata, contact, link_pair, security_margin, found);
+  return cdata.done;
+}
 }  // namespace
+
+void updateCollisionObjects(fcl::BroadPhaseCollisionManagerd& manager,
+                            const std::vector<CollisionObjectRawPtr>& objects)
+{
+  if (std::any_of(objects.begin(), objects.end(), [](const CollisionObjectRawPtr& object) { return isPlane(object); }))
+    manager.update();
+  else
+    manager.update(objects);
+}
 
 bool collisionCallback(fcl::CollisionObjectd* o1, fcl::CollisionObjectd* o2, void* data)
 {
@@ -446,6 +588,9 @@ bool distanceCallback(fcl::CollisionObjectd* o1, fcl::CollisionObjectd* o2, void
 
   if (isImplicitSDFPair(*cd1, o1, *cd2, o2))
     return processImplicitSDFPair(*cd1, o1, *cd2, o2, link_pair, *cdata);
+
+  if (isPlane(o1) || isPlane(o2))
+    return processPlanePair(*cd1, o1, *cd2, o2, link_pair, *cdata);
 
   fcl::DistanceResultd fcl_result;
   fcl::DistanceRequestd fcl_request(true, true);

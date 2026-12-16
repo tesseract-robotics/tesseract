@@ -321,12 +321,12 @@ void FCLDiscreteBVHManager::setCollisionObjectsTransform(const tesseract::common
       if (it->second->m_collisionFilterGroup == CollisionFilterGroups::StaticFilter)
       {
         // Note: Calling update causes a re-balance of the AABB tree, which is expensive
-        static_manager_->update(it->second->getCollisionObjectsRaw());
+        updateCollisionObjects(*static_manager_, it->second->getCollisionObjectsRaw());
       }
       else
       {
         // Note: Calling update causes a re-balance of the AABB tree, which is expensive
-        dynamic_manager_->update(it->second->getCollisionObjectsRaw());
+        updateCollisionObjects(*dynamic_manager_, it->second->getCollisionObjectsRaw());
       }
     }
   }
@@ -366,10 +366,10 @@ void FCLDiscreteBVHManager::setCollisionObjectsTransform(const tesseract::common
 
   // This is because FCL supports batch update which only re-balances the tree once
   if (!static_update_.empty())
-    static_manager_->update(static_update_);
+    updateCollisionObjects(*static_manager_, static_update_);
 
   if (!dynamic_update_.empty())
-    dynamic_manager_->update(dynamic_update_);
+    updateCollisionObjects(*dynamic_manager_, dynamic_update_);
 }
 
 void FCLDiscreteBVHManager::setCollisionObjectsTransform(const std::vector<tesseract::common::LinkId>& ids,
@@ -402,10 +402,10 @@ void FCLDiscreteBVHManager::setCollisionObjectsTransform(const std::vector<tesse
 
   // This is because FCL supports batch update which only re-balances the tree once
   if (!static_update_.empty())
-    static_manager_->update(static_update_);
+    updateCollisionObjects(*static_manager_, static_update_);
 
   if (!dynamic_update_.empty())
-    dynamic_manager_->update(dynamic_update_);
+    updateCollisionObjects(*dynamic_manager_, dynamic_update_);
 }
 
 const std::vector<tesseract::common::LinkId>& FCLDiscreteBVHManager::getCollisionObjects() const
@@ -561,9 +561,9 @@ void FCLDiscreteBVHManager::onCollisionMarginDataChanged()
   }
 
   if (!static_update_.empty())
-    static_manager_->update(static_update_);
+    updateCollisionObjects(*static_manager_, static_update_);
 
   if (!dynamic_update_.empty())
-    dynamic_manager_->update(dynamic_update_);
+    updateCollisionObjects(*dynamic_manager_, dynamic_update_);
 }
 }  // namespace tesseract::collision
