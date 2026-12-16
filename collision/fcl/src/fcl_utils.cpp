@@ -66,6 +66,8 @@ namespace tesseract::collision::fcl_internal
 /// [m] GJK stops at the first step that shortens the distance by less than this, so it bounds a step, not the error: at
 /// FCL's default of 1e-6 one short step left distances up to 3e-3 too large. At 1e-12 the worst error over random poses
 /// of every primitive was 1.3e-8, and it is still well above the rounding of coordinates of some metres (1e-15).
+/// Only for separated shapes: FCL's penetration depth (EPA) takes the same tolerance, and crashes or never returns on
+/// curved shapes at 1e-8 and below.
 static constexpr double DISTANCE_TOLERANCE = 1e-12;
 
 CollisionGeometryPtr createShapePrimitive(const tesseract::geometry::Plane::ConstPtr& geom)
@@ -453,9 +455,15 @@ bool distanceCallback(fcl::CollisionObjectd* o1, fcl::CollisionObjectd* o2, void
     return processImplicitSDFPair(*cd1, o1, *cd2, o2, link_pair, *cdata);
 
   fcl::DistanceResultd fcl_result;
-  fcl::DistanceRequestd fcl_request(true, true);
-  fcl_request.distance_tolerance = DISTANCE_TOLERANCE;
-  double d = fcl::distance(o1, o2, fcl_request, fcl_result);
+  fcl::DistanceRequestd separation_request(true, false);
+  separation_request.distance_tolerance = DISTANCE_TOLERANCE;
+  double d = fcl::distance(o1, o2, separation_request, fcl_result);
+  if (d <= 0)
+  {
+    // Overlapping: the signed distance, at FCL's default tolerance
+    fcl_result = fcl::DistanceResultd();
+    d = fcl::distance(o1, o2, fcl::DistanceRequestd(true, true), fcl_result);
+  }
 
   const double security_margin = cdata->collision_margin_data.getCollisionMargin(link_pair);
   if (d > security_margin)

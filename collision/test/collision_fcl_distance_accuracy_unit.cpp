@@ -11,7 +11,9 @@ TESSERACT_COMMON_IGNORE_WARNINGS_PUSH
 #include <Eigen/Geometry>
 #include <cmath>
 #include <memory>
+#include <random>
 #include <string>
+#include <vector>
 TESSERACT_COMMON_IGNORE_WARNINGS_POP
 
 #include <tesseract/collision/fcl/fcl_discrete_managers.h>
@@ -32,6 +34,10 @@ constexpr double MARGIN = 1.0;
 /// [m] Bound on the error of a reported distance: the worst of 20000 random poses each of a box, sphere, cylinder,
 /// cone and capsule above the table was 1.3e-8.
 constexpr double TOLERANCE = 1e-7;
+/// [m] Bound on the error of a penetration depth: ten times the 1e-6 to which FCL's EPA finds it by default.
+constexpr double DEPTH_TOLERANCE = 1e-5;
+constexpr int NUM_OVERLAPPING_POSES = 1000;
+constexpr unsigned SEED = 1;
 
 /// Place @p shape at a grid of positions, tilts and gaps above the table, and compare each reported distance with
 /// the gap. @p lowest gives the height of the shape's lowest point below its centre at a tilt about the x axis.
@@ -128,6 +134,56 @@ TEST(FCLDistanceAccuracyUnit, TiltedCylinderAboveTable)  // NOLINT
 {
   checkAboveTable(std::make_shared<tesseract::geometry::Cylinder>(RADIUS, LENGTH),
                   [](double tilt) { return RADIUS * std::sin(tilt) + LENGTH / 2 * std::cos(tilt); });
+}
+
+TEST(FCLDistanceAccuracyUnit, OverlappingShapes)  // NOLINT
+{
+  // FCL takes the same tolerance for the penetration depth of overlapping shapes (EPA), and crashed on curved shapes
+  // when it was as tight as the distance of separated shapes needs. Few poses are affected, so this tries many.
+  const std::vector<CollisionShapeConstPtr> shapes{ std::make_shared<tesseract::geometry::Sphere>(RADIUS),
+                                                    std::make_shared<tesseract::geometry::Cylinder>(RADIUS, LENGTH),
+                                                    std::make_shared<tesseract::geometry::Capsule>(RADIUS, LENGTH) };
+  const tesseract::common::VectorIsometry3d origin{ Eigen::Isometry3d::Identity() };
+  std::mt19937 rng(SEED);
+  // Not std::uniform_real_distribution, whose values differ between standard libraries.
+  const auto uniform = [&rng](double half_range) {
+    return half_range * (2.0 * static_cast<double>(rng()) / static_cast<double>(std::mt19937::max()) - 1.0);
+  };
+  for (std::size_t a = 0; a < shapes.size(); ++a)
+  {
+    for (std::size_t b = 0; b < shapes.size(); ++b)
+    {
+      FCLDiscreteBVHManager checker;
+      checker.addCollisionObject(LinkId("a"), 0, { shapes[a] }, origin);
+      checker.addCollisionObject(LinkId("b"), 0, { shapes[b] }, origin);
+      checker.setActiveCollisionObjects({ LinkId("a"), LinkId("b") });
+      checker.setDefaultCollisionMargin(MARGIN);
+      for (int i = 0; i < NUM_OVERLAPPING_POSES; ++i)
+      {
+        SCOPED_TRACE("shapes " + std::to_string(a) + " and " + std::to_string(b) + ", pose " + std::to_string(i));
+        // Shorter than RADIUS, so each shape holds the other's centre.
+        Eigen::Vector3d offset;
+        for (Eigen::Index k = 0; k < offset.size(); ++k)
+          offset[k] = uniform(RADIUS / 2);
+        Eigen::Vector4d quaternion;
+        for (Eigen::Index k = 0; k < quaternion.size(); ++k)
+          quaternion[k] = uniform(1.0);
+        checker.setCollisionObjectsTransform(
+            LinkId("b"), Eigen::Translation3d(offset) * Eigen::Quaterniond(quaternion).normalized());
+
+        ContactResultMap result;
+        checker.contactTest(result, ContactRequest(ContactTestType::CLOSEST));
+        ContactResultVector contacts;
+        result.flattenMoveResults(contacts);
+        ASSERT_EQ(contacts.size(), 1U);
+        EXPECT_LT(contacts[0].distance, 0.0);
+        if (a == 0 && b == 0)
+        {
+          EXPECT_NEAR(contacts[0].distance, offset.norm() - 2 * RADIUS, DEPTH_TOLERANCE);
+        }
+      }
+    }
+  }
 }
 
 int main(int argc, char** argv)
