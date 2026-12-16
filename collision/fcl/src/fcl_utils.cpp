@@ -366,6 +366,21 @@ bool processImplicitSDFPair(const CollisionObjectWrapper& cow1,
   }
   return cdata.done;
 }
+
+/// Put a pair in the order of its links, as LinkIdPair does. The broad phase hands it over in an order that depends on
+/// its tree, so on the states checked before, and GJK and EPA answer (a, b) and (b, a) differently in the last digits.
+/// The links differ: a link is never checked against itself.
+void orderByLink(fcl::CollisionObjectd*& o1,
+                 fcl::CollisionObjectd*& o2,
+                 const CollisionObjectWrapper*& cd1,
+                 const CollisionObjectWrapper*& cd2)
+{
+  if (cd2->getLinkId() < cd1->getLinkId())
+  {
+    std::swap(o1, o2);
+    std::swap(cd1, cd2);
+  }
+}
 }  // namespace
 
 bool collisionCallback(fcl::CollisionObjectd* o1, fcl::CollisionObjectd* o2, void* data)
@@ -383,6 +398,8 @@ bool collisionCallback(fcl::CollisionObjectd* o1, fcl::CollisionObjectd* o2, voi
 
   if (!needsCollisionCheck(cd1, cd2, link_pair, cdata->validator))
     return false;
+
+  orderByLink(o1, o2, cd1, cd2);
 
   if (isImplicitSDFPair(*cd1, o1, *cd2, o2))
     return processImplicitSDFPair(*cd1, o1, *cd2, o2, link_pair, *cdata);
@@ -450,6 +467,8 @@ bool distanceCallback(fcl::CollisionObjectd* o1, fcl::CollisionObjectd* o2, void
 
   if (!needsCollisionCheck(cd1, cd2, link_pair, cdata->validator))
     return false;
+
+  orderByLink(o1, o2, cd1, cd2);
 
   if (isImplicitSDFPair(*cd1, o1, *cd2, o2))
     return processImplicitSDFPair(*cd1, o1, *cd2, o2, link_pair, *cdata);
