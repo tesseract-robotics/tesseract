@@ -178,11 +178,11 @@ inline void runOverlappingShapesTest(const DiscreteContactManager& empty_checker
         SCOPED_TRACE("shapes " + std::to_string(a) + " and " + std::to_string(b) + ", pose " + std::to_string(i));
         // Shorter than RADIUS, so each shape holds the other's centre.
         Eigen::Vector3d offset;
-        for (Eigen::Index k = 0; k < offset.size(); ++k)
-          offset[k] = uniform(RADIUS / 2);
+        for (double& value : offset)
+          value = uniform(RADIUS / 2);
         Eigen::Vector4d quaternion;
-        for (Eigen::Index k = 0; k < quaternion.size(); ++k)
-          quaternion[k] = uniform(1.0);
+        for (double& value : quaternion)
+          value = uniform(1.0);
         checker->setCollisionObjectsTransform(
             LinkId("b"), Eigen::Translation3d(offset) * Eigen::Quaterniond(quaternion).normalized());
 
