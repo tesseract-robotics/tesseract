@@ -13,6 +13,7 @@ TESSERACT_COMMON_IGNORE_WARNINGS_POP
 #include <tesseract/common/resource_locator.h>
 #include <tesseract/common/ply_io.h>
 
+#include <cmath>
 #include <unordered_set>
 
 namespace tesseract::collision::test_suite
@@ -427,7 +428,18 @@ inline void runTestConvex(ContinuousContactManager& checker)
   if (result_vector[0].link_ids[0] != "sphere_link")
     idx = { 1, 0, -1 };
 
-  EXPECT_NEAR(result_vector[0].cc_time[static_cast<size_t>(idx[0])], 0.3848, 0.001);
+  // The deepest contact is a segment, not a point. Along the normal (x), sphere_link's swept hull is supported by
+  // an edge along y at z = 0.25 (the hull's +x edge, |y| <= 0.0772, swept from y = -0.5 to 1.0) and sphere1_link's
+  // by a face (the hull's -x edge, |y| <= 0.0772, swept along z). They overlap for |y| <= 0.0772, and
+  // every point there is at the same depth, so a solver may return any of them. sphere_link's contact time is
+  // (y + 0.5) / 1.5, which is in [0.2819, 0.3848]; the distance, normal and sphere1_link's time (z = 0.25) are fixed.
+  const double segment_half_length = 0.0772;
+  const double sweep_start = -0.5;
+  const double sweep_length = 1.5;
+  EXPECT_GE(result_vector[0].cc_time[static_cast<size_t>(idx[0])],
+            (-segment_half_length - sweep_start) / sweep_length - 0.001);
+  EXPECT_LE(result_vector[0].cc_time[static_cast<size_t>(idx[0])],
+            (segment_half_length - sweep_start) / sweep_length + 0.001);
   EXPECT_NEAR(result_vector[0].cc_time[static_cast<size_t>(idx[1])], 0.5, 0.001);
 
   EXPECT_TRUE(result_vector[0].cc_type[static_cast<size_t>(static_cast<size_t>(idx[0]))] ==
@@ -436,11 +448,13 @@ inline void runTestConvex(ContinuousContactManager& checker)
               ContinuousCollisionType::CCType_Between);
 
   EXPECT_NEAR(result_vector[0].nearest_points[static_cast<size_t>(idx[0])][0], 0.0377, 0.001);
-  EXPECT_NEAR(result_vector[0].nearest_points[static_cast<size_t>(idx[0])][1], 0.0772, 0.001);
+  EXPECT_LE(std::abs(result_vector[0].nearest_points[static_cast<size_t>(idx[0])][1]), segment_half_length + 0.001);
   EXPECT_NEAR(result_vector[0].nearest_points[static_cast<size_t>(idx[0])][2], 0.25, 0.001);
 
   EXPECT_NEAR(result_vector[0].nearest_points[static_cast<size_t>(idx[1])][0], -0.0377, 0.001);
-  EXPECT_NEAR(result_vector[0].nearest_points[static_cast<size_t>(idx[1])][1], 0.0772, 0.001);
+  EXPECT_NEAR(result_vector[0].nearest_points[static_cast<size_t>(idx[1])][1],
+              result_vector[0].nearest_points[static_cast<size_t>(idx[0])][1],
+              0.001);
   EXPECT_NEAR(result_vector[0].nearest_points[static_cast<size_t>(idx[1])][2], 0.25, 0.001);
 
   EXPECT_NEAR(result_vector[0].nearest_points_local[static_cast<size_t>(idx[0])][0], 0.2377, 0.001);
