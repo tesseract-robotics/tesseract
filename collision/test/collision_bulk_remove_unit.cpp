@@ -9,7 +9,9 @@ TESSERACT_COMMON_IGNORE_WARNINGS_PUSH
 TESSERACT_COMMON_IGNORE_WARNINGS_POP
 
 #include <tesseract/collision/bullet/bullet_cast_bvh_manager.h>
+#include <tesseract/collision/bullet/bullet_cast_simple_manager.h>
 #include <tesseract/collision/bullet/bullet_discrete_bvh_manager.h>
+#include <tesseract/collision/bullet/bullet_discrete_simple_manager.h>
 #include <tesseract/collision/fcl/fcl_discrete_managers.h>
 #include <tesseract/geometry/impl/box.h>
 
@@ -231,6 +233,24 @@ TEST(TesseractCollisionBulkRemoveUnit, BulletDiscreteRemoveAllThenReuse)  // NOL
 TEST(TesseractCollisionBulkRemoveUnit, BulletCastRemoveAllThenReuse)  // NOLINT
 {
   runBulkRemoveAllThenReuseTest<BulletCastBVHManager>();
+}
+
+TEST(TesseractCollisionBulkRemoveUnit, BulletDiscreteSimpleEmptyAndReuse)  // NOLINT
+{
+  BulletDiscreteSimpleManager checker;
+  ContactResultMap results;
+  checker.contactTest(results, ContactRequest(ContactTestType::ALL));
+  EXPECT_TRUE(results.empty());
+  runBulkRemoveAllThenReuseTest<BulletDiscreteSimpleManager>();
+}
+
+TEST(TesseractCollisionBulkRemoveUnit, BulletCastSimpleEmptyAndReuse)  // NOLINT
+{
+  BulletCastSimpleManager checker;
+  ContactResultMap results;
+  checker.contactTest(results, ContactRequest(ContactTestType::ALL));
+  EXPECT_TRUE(results.empty());
+  runBulkRemoveAllThenReuseTest<BulletCastSimpleManager>();
 }
 
 TEST(TesseractCollisionBulkRemoveUnit, FCLRemoveAllThenReuse)  // NOLINT

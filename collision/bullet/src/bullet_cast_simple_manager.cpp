@@ -343,6 +343,10 @@ BulletCastSimpleManager::getContactAllowedValidator() const
 }
 void BulletCastSimpleManager::contactTest(ContactResultMap& collisions, const ContactRequest& request)
 {
+  // A pair needs two objects. On an empty scene even end() - 1 is invalid.
+  if (cows_.size() < 2)
+    return;
+
   contact_test_data_.res = &collisions;
   contact_test_data_.req = request;
   contact_test_data_.done = false;
