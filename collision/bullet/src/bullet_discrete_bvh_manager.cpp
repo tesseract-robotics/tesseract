@@ -400,6 +400,10 @@ void BulletDiscreteBVHManager::addCollisionObject(const COW::Ptr& cow)
   link2cow_[cow->getLinkId()] = cow;
   collision_objects_.push_back(cow->getLinkId());
 
+  // If active links is not empty update filters to replace the active links list
+  if (!active_.empty())
+    updateCollisionObjectFilters(active_, cow);
+
   // Add collision object to broadphase
   addCollisionObjectToBroadphase(cow, broadphase_, dispatcher_);
 }

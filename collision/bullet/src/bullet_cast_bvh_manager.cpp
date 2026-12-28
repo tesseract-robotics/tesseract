@@ -550,6 +550,13 @@ void BulletCastBVHManager::addCollisionObject(const COW::Ptr& cow)
   // Add it to the cast map
   link2castcow_[lid] = cast_cow;
 
+  // If active links is not empty update filters to replace the active links list
+  if (!active_.empty())
+  {
+    updateCollisionObjectFilters(active_, cow);
+    updateCollisionObjectFilters(active_, cast_cow);
+  }
+
   const COW::Ptr& selected_cow = (cow->m_collisionFilterGroup == btBroadphaseProxy::KinematicFilter) ? cast_cow : cow;
 
   btVector3 aabb_min, aabb_max;

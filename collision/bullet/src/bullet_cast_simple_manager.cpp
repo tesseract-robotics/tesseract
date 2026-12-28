@@ -428,6 +428,13 @@ void BulletCastSimpleManager::addCollisionObject(const COW::Ptr& cow)
   // Add it to the cast map
   link2castcow_[lid] = cast_cow;
 
+  // If active links is not empty update filters to replace the active links list
+  if (!active_.empty())
+  {
+    updateCollisionObjectFilters(active_, cow);
+    updateCollisionObjectFilters(active_, cast_cow);
+  }
+
   if (cow->m_collisionFilterGroup == btBroadphaseProxy::KinematicFilter)
     cows_.insert(cows_.begin(), cast_cow);
   else

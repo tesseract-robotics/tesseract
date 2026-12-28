@@ -361,6 +361,10 @@ void BulletDiscreteSimpleManager::addCollisionObject(const COW::Ptr& cow)
   link2cow_[cow->getLinkId()] = cow;
   collision_objects_.push_back(cow->getLinkId());
 
+  // If active links is not empty update filters to replace the active links list
+  if (!active_.empty())
+    updateCollisionObjectFilters(active_, cow);
+
   if (cow->m_collisionFilterGroup == btBroadphaseProxy::KinematicFilter)
     cows_.insert(cows_.begin(), cow);
   else
