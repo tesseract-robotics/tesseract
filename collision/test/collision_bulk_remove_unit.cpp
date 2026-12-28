@@ -9,7 +9,10 @@ TESSERACT_COMMON_IGNORE_WARNINGS_PUSH
 TESSERACT_COMMON_IGNORE_WARNINGS_POP
 
 #include <tesseract/collision/bullet/bullet_cast_bvh_manager.h>
+#include <tesseract/collision/bullet/bullet_cast_simple_manager.h>
 #include <tesseract/collision/bullet/bullet_discrete_bvh_manager.h>
+#include <tesseract/collision/bullet/bullet_discrete_simple_manager.h>
+#include <tesseract/collision/contact_result_validator.h>
 #include <tesseract/collision/fcl/fcl_discrete_managers.h>
 #include <tesseract/geometry/impl/box.h>
 
@@ -231,6 +234,84 @@ TEST(TesseractCollisionBulkRemoveUnit, BulletDiscreteRemoveAllThenReuse)  // NOL
 TEST(TesseractCollisionBulkRemoveUnit, BulletCastRemoveAllThenReuse)  // NOLINT
 {
   runBulkRemoveAllThenReuseTest<BulletCastBVHManager>();
+}
+
+TEST(TesseractCollisionBulkRemoveUnit, BulletDiscreteSimpleEmptyAndReuse)  // NOLINT
+{
+  BulletDiscreteSimpleManager checker;
+  ContactResultMap results;
+  checker.contactTest(results, ContactRequest(ContactTestType::ALL));
+  EXPECT_TRUE(results.empty());
+  runBulkRemoveAllThenReuseTest<BulletDiscreteSimpleManager>();
+}
+
+TEST(TesseractCollisionBulkRemoveUnit, BulletCastSimpleEmptyAndReuse)  // NOLINT
+{
+  BulletCastSimpleManager checker;
+  ContactResultMap results;
+  checker.contactTest(results, ContactRequest(ContactTestType::ALL));
+  EXPECT_TRUE(results.empty());
+  runBulkRemoveAllThenReuseTest<BulletCastSimpleManager>();
+}
+
+// A query without candidate pairs must still release the previous request's validator.
+template <typename ManagerType>
+void runSimpleValidatorLifetimeTest()
+{
+  struct AcceptContact final : ContactResultValidator
+  {
+    bool operator()(const ContactResult&) const override { return true; }
+  };
+
+  const LinkId a("a");
+  const LinkId b("b");
+  for (const bool remove_all : { false, true })
+  {
+    SCOPED_TRACE(remove_all ? "two to zero" : "two to one");
+    ManagerType checker;
+    addBox(checker, a, at(-0.25));
+    addBox(checker, b, at(0.25));
+    checker.setActiveCollisionObjects({ a, b });
+
+    std::weak_ptr<const ContactResultValidator> previous;
+    {
+      ContactRequest request;
+      request.is_valid = std::make_shared<AcceptContact>();
+      previous = request.is_valid;
+      ContactResultMap before;
+      checker.contactTest(before, request);
+      ASSERT_FALSE(before.empty());
+    }
+
+    ASSERT_TRUE(checker.removeCollisionObject(b));
+    if (remove_all)
+    {
+      ASSERT_TRUE(checker.removeCollisionObject(a));
+    }
+
+    ContactResultMap empty;
+    checker.contactTest(empty, ContactRequest{});
+    EXPECT_TRUE(empty.empty());
+    EXPECT_TRUE(previous.expired());
+
+    if (remove_all)
+      addBox(checker, a, at(-0.25));
+    addBox(checker, b, at(0.25));
+    checker.setActiveCollisionObjects({ a, b });
+    ContactResultMap reused;
+    checker.contactTest(reused, ContactRequest{});
+    EXPECT_FALSE(reused.empty());
+  }
+}
+
+TEST(TesseractCollisionBulkRemoveUnit, BulletDiscreteSimpleReleasesValidator)  // NOLINT
+{
+  runSimpleValidatorLifetimeTest<BulletDiscreteSimpleManager>();
+}
+
+TEST(TesseractCollisionBulkRemoveUnit, BulletCastSimpleReleasesValidator)  // NOLINT
+{
+  runSimpleValidatorLifetimeTest<BulletCastSimpleManager>();
 }
 
 TEST(TesseractCollisionBulkRemoveUnit, FCLRemoveAllThenReuse)  // NOLINT
