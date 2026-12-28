@@ -94,10 +94,9 @@ bool FCLDiscreteBVHManager::addCollisionObject(const tesseract::common::LinkId& 
                                                const tesseract::common::VectorIsometry3d& shape_poses,
                                                bool enabled)
 {
-  if (link2cow_.find(id) != link2cow_.end())
-    removeCollisionObject(id);
-
-  COW::Ptr new_cow = createFCLCollisionObject(id, mask_id, shapes, shape_poses, enabled);
+  const auto displaced = extractCollisionObject(id);
+  COW::Ptr new_cow =
+      createFCLCollisionObject(displaced.empty() ? id : displaced.key(), mask_id, shapes, shape_poses, enabled);
   if (new_cow != nullptr)
   {
     addCollisionObject(new_cow);
@@ -144,14 +143,13 @@ bool FCLDiscreteBVHManager::addCollisionObjects(const std::vector<CollisionObjec
   // The primitive does not displace an already-registered object, so do here what the single-object entry point
   // does. Skipping this orphans the old object's broadphase proxy. Every id the batch names is removed, including
   // one whose spec failed to build: the single-object form removes before it creates, so a failed spec leaves that
-  // id unregistered. Bulk removal skips the ids it does not hold, so the batch is passed whole and its return,
-  // which reports only those absences, is not the return of this call.
+  // id unregistered. Unregister only the geometry, preserving the configured active set.
   std::vector<tesseract::common::LinkId> displaced;
   displaced.reserve(objects.size());
   for (const auto& obj : objects)
     displaced.push_back(obj.id);
 
-  removeCollisionObjects(displaced);
+  unregisterCollisionObjects(displaced);
 
   if (!cows.empty())
     addCollisionObjects(cows);
@@ -180,6 +178,15 @@ bool FCLDiscreteBVHManager::hasCollisionObject(const tesseract::common::LinkId& 
 
 bool FCLDiscreteBVHManager::removeCollisionObject(const tesseract::common::LinkId& id)
 {
+  const auto removed = extractCollisionObject(id);
+  if (removed.empty())
+    return false;
+  active_.erase(removed.key());
+  return true;
+}
+
+fcl_internal::Link2COW::node_type FCLDiscreteBVHManager::extractCollisionObject(const tesseract::common::LinkId& id)
+{
   auto it = link2cow_.find(id);
   if (it != link2cow_.end())
   {
@@ -206,23 +213,31 @@ bool FCLDiscreteBVHManager::removeCollisionObject(const tesseract::common::LinkI
     }
 
     collision_objects_.erase(std::find(collision_objects_.begin(), collision_objects_.end(), id));
-    link2cow_.erase(it);
-    active_.erase(id);
-    return true;
+    return link2cow_.extract(it);
   }
-  return false;
+  return {};
 }
 
 bool FCLDiscreteBVHManager::removeCollisionObjects(const std::vector<tesseract::common::LinkId>& ids)
+{
+  const auto requested = ids.size();
+  const auto removed = unregisterCollisionObjects(ids);
+  for (const auto& id : removed)
+    active_.erase(id);
+  // Missing or repeated IDs each leave fewer distinct removals than requests.
+  return removed.size() == requested;
+}
+
+std::unordered_set<tesseract::common::LinkId>
+FCLDiscreteBVHManager::unregisterCollisionObjects(const std::vector<tesseract::common::LinkId>& ids)
 {
   // Materialising both trees is the expensive part, so skip it for a batch that holds none of the named ids. A
   // batch naming only links without collision geometry is normal at the environment call site.
   const bool any_held = std::any_of(ids.begin(), ids.end(), [this](const tesseract::common::LinkId& id) {
     return link2cow_.find(id) != link2cow_.end();
   });
-  // An empty batch succeeds, as the per-id loop does; a non-empty batch naming only absent ids does not.
   if (!any_held)
-    return ids.empty();
+    return {};
 
   // Materialise both trees once for the batch, not once per link, and index them for O(1) membership.
   std::vector<fcl::CollisionObject<double>*> static_objs;
@@ -236,15 +251,11 @@ bool FCLDiscreteBVHManager::removeCollisionObjects(const std::vector<tesseract::
   std::unordered_set<tesseract::common::LinkId> removed;
   removed.reserve(ids.size());
 
-  bool success{ true };
   for (const auto& id : ids)
   {
     auto it = link2cow_.find(id);
     if (it == link2cow_.end())
-    {
-      success = false;
       continue;
-    }
 
     std::vector<CollisionObjectPtr>& objects = it->second->getCollisionObjects();
     fcl_co_count_ -= objects.size();
@@ -263,7 +274,6 @@ bool FCLDiscreteBVHManager::removeCollisionObjects(const std::vector<tesseract::
 
     removed.insert(id);
     link2cow_.erase(it);
-    active_.erase(id);
   }
 
   // One pass over collision_objects_, preserving the order of the survivors.
@@ -273,7 +283,7 @@ bool FCLDiscreteBVHManager::removeCollisionObjects(const std::vector<tesseract::
                      [&removed](const tesseract::common::LinkId& id) { return removed.find(id) != removed.end(); }),
       collision_objects_.end());
 
-  return success;
+  return removed;
 }
 
 bool FCLDiscreteBVHManager::enableCollisionObject(const tesseract::common::LinkId& id)

@@ -99,10 +99,9 @@ bool BulletCastSimpleManager::addCollisionObject(const tesseract::common::LinkId
                                                  const tesseract::common::VectorIsometry3d& shape_poses,
                                                  bool enabled)
 {
-  if (link2cow_.find(id) != link2cow_.end())
-    removeCollisionObject(id);
-
-  COW::Ptr new_cow = createCollisionObject(id, mask_id, shapes, shape_poses, enabled);
+  const auto displaced = extractCollisionObject(id);
+  COW::Ptr new_cow =
+      createCollisionObject(displaced.empty() ? id : displaced.key(), mask_id, shapes, shape_poses, enabled);
   if (new_cow != nullptr)
   {
     auto margin =
@@ -136,18 +135,26 @@ bool BulletCastSimpleManager::hasCollisionObject(const tesseract::common::LinkId
 
 bool BulletCastSimpleManager::removeCollisionObject(const tesseract::common::LinkId& id)
 {
+  const auto removed = extractCollisionObject(id);
+  if (removed.empty())
+    return false;
+  active_.erase(removed.key());
+  return true;
+}
+
+bullet_internal::Link2Cow::node_type
+BulletCastSimpleManager::extractCollisionObject(const tesseract::common::LinkId& id)
+{
   auto it = link2cow_.find(id);
   if (it != link2cow_.end())
   {
     cows_.erase(std::find_if(cows_.begin(), cows_.end(), [&id](const auto& p) { return p->getLinkId() == id; }));
     collision_objects_.erase(std::find(collision_objects_.begin(), collision_objects_.end(), id));
-    link2cow_.erase(it);
-    link2castcow_.erase(id);
-    active_.erase(id);
-    return true;
+    link2castcow_.erase(it->first);
+    return link2cow_.extract(it);
   }
 
-  return false;
+  return {};
 }
 
 bool BulletCastSimpleManager::enableCollisionObject(const tesseract::common::LinkId& id)

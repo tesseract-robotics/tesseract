@@ -69,12 +69,11 @@ public:
   virtual ContinuousContactManager::UPtr clone() const = 0;
 
   /**
-   * @brief Add a collision object to the checker
+   * @brief Add or replace a collision object using the configured active set.
    *
-   * All objects are added should initially be added as static objects. Use the
-   * setContactRequest method of defining which collision objects are moving.
+   * Replacement preserves the link's active membership even if a false return leaves it without geometry.
    *
-   * @param id              The LinkId of the object, must be unique.
+   * @param id              The LinkId of the object
    * @param mask_id         User defined id which gets stored in the results structure.
    * @param shapes          A vector of shapes that make up the collision object.
    * @param shape_poses     A vector of poses for each shape, must be same length as shapes
@@ -127,7 +126,7 @@ public:
   virtual bool hasCollisionObject(const tesseract::common::LinkId& id) const = 0;
 
   /**
-   * @brief Remove an object from the checker
+   * @brief Remove a registered object and erase its ID from the active set.
    * @param id The LinkId of the object
    * @return true if successfully removed, otherwise false.
    */

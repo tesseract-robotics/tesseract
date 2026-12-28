@@ -118,10 +118,9 @@ bool BulletDiscreteBVHManager::addCollisionObject(const tesseract::common::LinkI
                                                   const tesseract::common::VectorIsometry3d& shape_poses,
                                                   bool enabled)
 {
-  if (link2cow_.find(id) != link2cow_.end())
-    removeCollisionObject(id);
-
-  COW::Ptr new_cow = createCollisionObject(id, mask_id, shapes, shape_poses, enabled);
+  const auto displaced = extractCollisionObject(id);
+  COW::Ptr new_cow =
+      createCollisionObject(displaced.empty() ? id : displaced.key(), mask_id, shapes, shape_poses, enabled);
   if (new_cow != nullptr)
   {
     auto margin =
@@ -155,17 +154,25 @@ bool BulletDiscreteBVHManager::hasCollisionObject(const tesseract::common::LinkI
 
 bool BulletDiscreteBVHManager::removeCollisionObject(const tesseract::common::LinkId& id)
 {
-  auto it = link2cow_.find(id);  // Levi TODO: Should these check be removed?
+  const auto removed = extractCollisionObject(id);
+  if (removed.empty())
+    return false;
+  active_.erase(removed.key());
+  return true;
+}
+
+bullet_internal::Link2Cow::node_type
+BulletDiscreteBVHManager::extractCollisionObject(const tesseract::common::LinkId& id)
+{
+  auto it = link2cow_.find(id);
   if (it != link2cow_.end())
   {
     collision_objects_.erase(std::find(collision_objects_.begin(), collision_objects_.end(), id));
     removeCollisionObjectFromBroadphase(it->second, broadphase_, dispatcher_);
-    link2cow_.erase(it);
-    active_.erase(id);
-    return true;
+    return link2cow_.extract(it);
   }
 
-  return false;
+  return {};
 }
 
 bool BulletDiscreteBVHManager::removeCollisionObjects(const std::vector<tesseract::common::LinkId>& ids)
