@@ -101,10 +101,9 @@ bool BulletDiscreteSimpleManager::addCollisionObject(const tesseract::common::Li
                                                      const tesseract::common::VectorIsometry3d& shape_poses,
                                                      bool enabled)
 {
-  if (link2cow_.find(id) != link2cow_.end())
-    removeCollisionObject(id);
-
-  COW::Ptr new_cow = createCollisionObject(id, mask_id, shapes, shape_poses, enabled);
+  const auto displaced = extractCollisionObject(id);
+  COW::Ptr new_cow =
+      createCollisionObject(displaced.empty() ? id : displaced.key(), mask_id, shapes, shape_poses, enabled);
   if (new_cow != nullptr)
   {
     auto margin =
@@ -138,17 +137,25 @@ bool BulletDiscreteSimpleManager::hasCollisionObject(const tesseract::common::Li
 
 bool BulletDiscreteSimpleManager::removeCollisionObject(const tesseract::common::LinkId& id)
 {
+  const auto removed = extractCollisionObject(id);
+  if (removed.empty())
+    return false;
+  active_.erase(removed.key());
+  return true;
+}
+
+bullet_internal::Link2Cow::node_type
+BulletDiscreteSimpleManager::extractCollisionObject(const tesseract::common::LinkId& id)
+{
   auto it = link2cow_.find(id);
   if (it != link2cow_.end())
   {
     cows_.erase(std::find(cows_.begin(), cows_.end(), it->second));
     collision_objects_.erase(std::find(collision_objects_.begin(), collision_objects_.end(), id));
-    link2cow_.erase(it);
-    active_.erase(id);
-    return true;
+    return link2cow_.extract(it);
   }
 
-  return false;
+  return {};
 }
 
 bool BulletDiscreteSimpleManager::enableCollisionObject(const tesseract::common::LinkId& id)
@@ -360,6 +367,10 @@ void BulletDiscreteSimpleManager::addCollisionObject(const COW::Ptr& cow)
   cow->setUserPointer(&contact_test_data_);
   link2cow_[cow->getLinkId()] = cow;
   collision_objects_.push_back(cow->getLinkId());
+
+  // If active links is not empty update filters to replace the active links list
+  if (!active_.empty())
+    updateCollisionObjectFilters(active_, cow);
 
   if (cow->m_collisionFilterGroup == btBroadphaseProxy::KinematicFilter)
     cows_.insert(cows_.begin(), cow);

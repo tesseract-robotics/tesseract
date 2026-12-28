@@ -158,6 +158,9 @@ public:
   void addCollisionObject(const bullet_internal::COW::Ptr& cow);
 
 private:
+  /** @brief Unregister geometry, retaining its ID and wrapper for callers borrowing them during replacement. */
+  bullet_internal::Link2Cow::node_type extractCollisionObject(const tesseract::common::LinkId& id);
+
   std::string name_;
   /** @brief A list of the active collision objects */
   std::unordered_set<tesseract::common::LinkId> active_;

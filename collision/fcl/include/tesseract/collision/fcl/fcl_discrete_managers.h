@@ -152,6 +152,13 @@ public:
   void addCollisionObject(const fcl_internal::COW::Ptr& cow);
 
 private:
+  /** @brief Unregister geometry, retaining its ID and wrapper for callers borrowing them during replacement. */
+  fcl_internal::Link2COW::node_type extractCollisionObject(const tesseract::common::LinkId& id);
+
+  /** @brief Unregister a batch in one broadphase pass and return the IDs actually removed. */
+  std::unordered_set<tesseract::common::LinkId>
+  unregisterCollisionObjects(const std::vector<tesseract::common::LinkId>& ids);
+
   /**
    * @brief Backend-side bulk add, applying a single broadphase update for the batch
    * @param cows Collision objects to add. The manager adopts this order: it is the order the
