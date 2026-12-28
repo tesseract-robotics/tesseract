@@ -284,13 +284,13 @@ BulletDiscreteSimpleManager::getContactAllowedValidator() const
 }
 void BulletDiscreteSimpleManager::contactTest(ContactResultMap& collisions, const ContactRequest& request)
 {
-  // A pair needs two objects. On an empty scene even end() - 1 is invalid.
-  if (cows_.size() < 2)
-    return;
-
   contact_test_data_.res = &collisions;
   contact_test_data_.req = request;
   contact_test_data_.done = false;
+
+  // Replace the previous request and its validator even without a pair. On an empty scene end() - 1 is invalid.
+  if (cows_.size() < 2)
+    return;
 
   // Reusing a single pair across the loop keeps the candidate-pair lookups allocation-free.
   tesseract::common::LinkIdPair link_pair;
