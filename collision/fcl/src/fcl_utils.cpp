@@ -39,6 +39,7 @@
 #include <tesseract/common/macros.h>
 TESSERACT_COMMON_IGNORE_WARNINGS_PUSH
 #include <cassert>
+#include <cstdint>
 #include <fcl/geometry/bvh/BVH_model-inl.h>
 #include <fcl/geometry/shape/box-inl.h>
 #include <fcl/geometry/shape/cylinder-inl.h>
@@ -48,6 +49,7 @@ TESSERACT_COMMON_IGNORE_WARNINGS_PUSH
 #include <fcl/geometry/shape/cone-inl.h>
 #include <fcl/geometry/shape/capsule-inl.h>
 #include <fcl/geometry/octree/octree-inl.h>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 TESSERACT_COMMON_IGNORE_WARNINGS_POP
@@ -381,6 +383,28 @@ void orderByLink(fcl::CollisionObjectd*& o1,
     std::swap(cd1, cd2);
   }
 }
+
+/// Whether FCL reports its result for (o2, o1). It solves some pairs in that order, such as a shape and an octree or a
+/// shape and a mesh, and does not swap the result back. @p result_o1 is the first geometry of the result.
+bool isResultSwapped(const fcl::CollisionGeometryd* result_o1,
+                     const fcl::CollisionObjectd* o1,
+                     const fcl::CollisionObjectd* o2)
+{
+  return result_o1 != o1->collisionGeometry().get() && result_o1 == o2->collisionGeometry().get();
+}
+
+/// Convert FCL's b1 or b2 for @p object to a subshape id.
+int getSubshapeId(const fcl::CollisionObjectd* object, std::intptr_t fcl_id)
+{
+  // For an octree FCL gives the offset of the hit node from the root node. It tells the nodes of a tree apart, but it
+  // is not an index, so it must not be used to look up a voxel. It can be negative, which would read as unset, so clear
+  // the sign bit. Do this for octrees only: on an unset id it would make up a large index.
+  if (object->getNodeType() == fcl::GEOM_OCTREE)
+    return static_cast<int>(fcl_id) & std::numeric_limits<int>::max();
+
+  // FCL gives a negative value for a shape without subshapes
+  return (fcl_id < 0) ? -1 : static_cast<int>(fcl_id);
+}
 }  // namespace
 
 bool collisionCallback(fcl::CollisionObjectd* o1, fcl::CollisionObjectd* o2, void* data)
@@ -430,8 +454,9 @@ bool collisionCallback(fcl::CollisionObjectd* o1, fcl::CollisionObjectd* o2, voi
     contact.link_ids[1] = cd2->getLinkId();
     contact.shape_id[0] = CollisionObjectWrapper::getShapeIndex(o1);
     contact.shape_id[1] = CollisionObjectWrapper::getShapeIndex(o2);
-    contact.subshape_id[0] = static_cast<int>(fcl_contact.b1);
-    contact.subshape_id[1] = static_cast<int>(fcl_contact.b2);
+    const bool swapped = isResultSwapped(fcl_contact.o1, o1, o2);
+    contact.subshape_id[0] = getSubshapeId(o1, swapped ? fcl_contact.b2 : fcl_contact.b1);
+    contact.subshape_id[1] = getSubshapeId(o2, swapped ? fcl_contact.b1 : fcl_contact.b2);
     contact.nearest_points[0] = fcl_contact.pos;
     contact.nearest_points[1] = fcl_contact.pos;
     contact.nearest_points_local[0] = tf1_inv * contact.nearest_points[0];
@@ -441,7 +466,7 @@ bool collisionCallback(fcl::CollisionObjectd* o1, fcl::CollisionObjectd* o2, voi
     contact.type_id[0] = cd1->getTypeID();
     contact.type_id[1] = cd2->getTypeID();
     contact.distance = -1.0 * fcl_contact.penetration_depth;
-    contact.normal = fcl_contact.normal;
+    contact.normal = swapped ? fcl::Vector3d(-fcl_contact.normal) : fcl_contact.normal;
 
     const auto it = cdata->res->find(link_pair);
     bool found = (it != cdata->res->end() && !it->second.empty());
@@ -498,10 +523,11 @@ bool distanceCallback(fcl::CollisionObjectd* o1, fcl::CollisionObjectd* o2, void
   contact.link_ids[1] = cd2->getLinkId();
   contact.shape_id[0] = CollisionObjectWrapper::getShapeIndex(o1);
   contact.shape_id[1] = CollisionObjectWrapper::getShapeIndex(o2);
-  contact.subshape_id[0] = static_cast<int>(fcl_result.b1);
-  contact.subshape_id[1] = static_cast<int>(fcl_result.b2);
-  contact.nearest_points[0] = fcl_result.nearest_points[0];
-  contact.nearest_points[1] = fcl_result.nearest_points[1];
+  const bool swapped = isResultSwapped(fcl_result.o1, o1, o2);
+  contact.subshape_id[0] = getSubshapeId(o1, swapped ? fcl_result.b2 : fcl_result.b1);
+  contact.subshape_id[1] = getSubshapeId(o2, swapped ? fcl_result.b1 : fcl_result.b2);
+  contact.nearest_points[0] = fcl_result.nearest_points[swapped ? 1 : 0];
+  contact.nearest_points[1] = fcl_result.nearest_points[swapped ? 0 : 1];
   contact.nearest_points_local[0] = tf1_inv * contact.nearest_points[0];
   contact.nearest_points_local[1] = tf2_inv * contact.nearest_points[1];
   contact.transform[0] = tf1;
