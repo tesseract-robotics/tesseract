@@ -1,0 +1,124 @@
+<?xml version="1.0"?>
+<!-- A KUKA LBR iiwa 14 on a two-wheeled differential-drive base. The base is planned as three joints, base_x and
+     base_y (prismatic) and base_theta (revolute); differential-drive constraints make it drive rather than slide. -->
+<robot name="diff_drive_iiwa" xmlns:xacro="http://wiki.ros.org/xacro" xmlns:tesseract="https://github.com/tesseract-robotics/tesseract" tesseract:make_convex="true">
+  <xacro:include filename="$(find tesseract)/support/urdf/lbr_iiwa_14_r820_macro.xacro"/>
+
+  <!-- Base geometry [m]: chassis length, width, height and ground clearance; drive-wheel radius, width and track
+       (distance between the wheels); caster radius and its distance ahead of and behind the axle; arm mount ahead of
+       the axle -->
+  <xacro:property name="chassis_length" value="0.70"/>
+  <xacro:property name="chassis_width" value="0.50"/>
+  <xacro:property name="chassis_height" value="0.22"/>
+  <xacro:property name="clearance" value="0.06"/>
+  <xacro:property name="wheel_radius" value="0.09"/>
+  <xacro:property name="wheel_width" value="0.05"/>
+  <xacro:property name="track" value="0.57"/>
+  <xacro:property name="caster_radius" value="0.04"/>
+  <xacro:property name="caster_x" value="${chassis_length / 2 - 0.07}"/>
+  <xacro:property name="arm_mount_x" value="0.12"/>
+  <!-- The base's planar joints: x and y travel [m], yaw [rad] (two turns each way, so the yaw never has to wrap) -->
+  <xacro:property name="base_travel" value="20.0"/>
+  <xacro:property name="base_yaw" value="${2 * pi}"/>
+  <!-- Highest wheel rim speed [m/s]; the yaw joint's velocity limit is a turn on the spot at that speed -->
+  <xacro:property name="max_wheel_speed" value="1.0"/>
+
+  <material name="chassis">
+    <color rgba="0.25 0.27 0.30 1"/>
+  </material>
+  <material name="tyre">
+    <color rgba="0.08 0.08 0.08 1"/>
+  </material>
+
+  <link name="world"/>
+  <link name="base_x_link"/>
+  <link name="base_y_link"/>
+  <link name="base_footprint"/>
+  <joint name="base_x" type="prismatic">
+    <parent link="world"/>
+    <child link="base_x_link"/>
+    <axis xyz="1 0 0"/>
+    <limit lower="${-base_travel}" upper="${base_travel}" velocity="${max_wheel_speed}" effort="0"/>
+  </joint>
+  <joint name="base_y" type="prismatic">
+    <parent link="base_x_link"/>
+    <child link="base_y_link"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="${-base_travel}" upper="${base_travel}" velocity="${max_wheel_speed}" effort="0"/>
+  </joint>
+  <joint name="base_theta" type="revolute">
+    <parent link="base_y_link"/>
+    <child link="base_footprint"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="${-base_yaw}" upper="${base_yaw}" velocity="${2 * max_wheel_speed / track}" effort="0"/>
+  </joint>
+
+  <link name="chassis">
+    <visual>
+      <geometry>
+        <box size="${chassis_length} ${chassis_width} ${chassis_height}"/>
+      </geometry>
+      <material name="chassis"/>
+    </visual>
+    <collision>
+      <geometry>
+        <box size="${chassis_length} ${chassis_width} ${chassis_height}"/>
+      </geometry>
+    </collision>
+  </link>
+  <joint name="base_footprint-chassis" type="fixed">
+    <parent link="base_footprint"/>
+    <child link="chassis"/>
+    <origin xyz="0 0 ${clearance + chassis_height / 2}"/>
+  </joint>
+
+  <xacro:macro name="drive_wheel" params="side y">
+    <link name="wheel_${side}">
+      <visual>
+        <geometry>
+          <cylinder radius="${wheel_radius}" length="${wheel_width}"/>
+        </geometry>
+        <material name="tyre"/>
+      </visual>
+      <collision>
+        <geometry>
+          <cylinder radius="${wheel_radius}" length="${wheel_width}"/>
+        </geometry>
+      </collision>
+    </link>
+    <joint name="base_footprint-wheel_${side}" type="fixed">
+      <parent link="base_footprint"/>
+      <child link="wheel_${side}"/>
+      <origin xyz="0 ${y} ${wheel_radius}" rpy="${pi / 2} 0 0"/>
+    </joint>
+  </xacro:macro>
+  <xacro:drive_wheel side="left" y="${track / 2}"/>
+  <xacro:drive_wheel side="right" y="${-track / 2}"/>
+
+  <!-- The casters are drawn but not checked for collision: they ride under the chassis -->
+  <xacro:macro name="caster" params="end x">
+    <link name="caster_${end}">
+      <visual>
+        <geometry>
+          <sphere radius="${caster_radius}"/>
+        </geometry>
+        <material name="tyre"/>
+      </visual>
+    </link>
+    <joint name="base_footprint-caster_${end}" type="fixed">
+      <parent link="base_footprint"/>
+      <child link="caster_${end}"/>
+      <origin xyz="${x} 0 ${caster_radius}"/>
+    </joint>
+  </xacro:macro>
+  <xacro:caster end="front" x="${caster_x}"/>
+  <xacro:caster end="rear" x="${-caster_x}"/>
+
+  <!-- The arm, bolted to the chassis top ahead of the axle -->
+  <xacro:kuka_lbr_iiwa_14_r820 prefix=""/>
+  <joint name="chassis-base_link" type="fixed">
+    <parent link="chassis"/>
+    <child link="base_link"/>
+    <origin xyz="${arm_mount_x} 0 ${chassis_height / 2}"/>
+  </joint>
+</robot>

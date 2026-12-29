@@ -496,6 +496,33 @@ TEST(TesseractURDFUnit, parse_urdf_planar_joint)  // NOLINT
   }
 }
 
+TEST(TesseractURDFUnit, parse_urdf_diff_drive_iiwa)  // NOLINT
+{
+  // Support model: iiwa on a differential-drive base, whose x, y and yaw are three named joints
+  tesseract::common::GeneralResourceLocator resource_locator;
+  auto sg = tesseract::urdf::parseURDFFile(
+      resource_locator.locateResource("package://tesseract/support/urdf/diff_drive_iiwa.urdf")->getFilePath(),
+      resource_locator);
+  ASSERT_TRUE(sg != nullptr);
+  EXPECT_TRUE(sg->isTree());
+  EXPECT_TRUE(sg->isAcyclic());
+  EXPECT_TRUE(sg->getRoot() == "world");
+
+  using tesseract::scene_graph::JointType;
+  for (const auto& [name, type] : { std::pair{ "base_x", JointType::PRISMATIC },
+                                    std::pair{ "base_y", JointType::PRISMATIC },
+                                    std::pair{ "base_theta", JointType::REVOLUTE } })
+  {
+    auto joint = sg->getJoint(tesseract::common::JointId(name));
+    ASSERT_TRUE(joint != nullptr) << name;
+    EXPECT_EQ(joint->type, type) << name;
+  }
+
+  // The arm rides on the chassis
+  EXPECT_TRUE(sg->getJoint(tesseract::common::JointId("chassis-base_link")) != nullptr);
+  EXPECT_TRUE(sg->getLink(tesseract::common::LinkId("tool0")) != nullptr);
+}
+
 TEST(TesseractURDFUnit, parse_urdf_with_available_materials)  // NOLINT
 {
   tesseract::common::GeneralResourceLocator resource_locator;
